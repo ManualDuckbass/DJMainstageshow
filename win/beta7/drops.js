@@ -37,6 +37,8 @@ const dropConfig={
   rest:.05,        // darker than other genres, the gaps make the hits
   wobble:.35,hats:.6, // depth of the bass movement, share of eighths with a hat
   strobe:.45,      // strobes on the snare
+  laser:[.8,.7],   // lasers between the snares: steady light, share of it while the music is thin
+  gap:.2,          // beats of laser darkness before a snare
   ends:{run:1,dark:1.5,'':1.2}
  },
  // Bigger = more often. Missing entries count as 1.
@@ -80,6 +82,22 @@ const dpLasers={
  teeth: (e,v)=>[e.s*(Math.abs(e.x)*.4+(Math.floor(e.j/3)-1)*v)+(e.j%3-1)*.022,e.top?.02:.2],
  levels:(e,v)=>[e.s*(.06+.3*(e.k+1)),(e.top?-.12:.08)+.11*Math.abs(Math.floor(Math.abs(e.x)*2.99)-v)]
 };
+
+// Fast lasers for Trap and Dubstep. q = beats, every move repeats after a whole beat, so the speed can change on any beat.
+// Returns [azimuth, elevation, lit]. The light stays on and only changes place, so speed never turns into flicker.
+const dpSwing=q=>{const u=q-Math.floor(q);return u<.5?ease(2*u)*2-1:1-ease(2*u-1)*2}; // -1 to 1 and back
+const dpRaces={
+ whip:   {name:'Peitsche',ray:(e,q)=>[.72*dpSwing(q+(e.top?0:.5))+e.k*.2,e.top?-.02:.2,1]},
+ scissor:{name:'Schere',ray:(e,q)=>[e.s*.7*dpSwing(q)+e.k*.1,(e.top?-.03:.2)+e.k*.08,1]},
+ jump:   {name:'Sprünge auf Sechzehntel',ray:(e,q)=>{const i=((Math.floor(4*q+1e-6)+(e.top?0:2))%4+4)%4;return [e.s*[.62,-.12,.36,-.4][i]+e.k*[.1,.42,.16,.3][i],(e.top?-.05:.13)+[.02,.16,-.03,.24][i],1]}},
+ // Only an arc of the cone is lit. A full circle of equal beams would hide the rotation.
+ spin:   {name:'Kreisel',ray:(e,q)=>{const p=TAU*(e.s*q+e.j/14);return [.42*Math.cos(p),(e.top?.04:.3)+.3*Math.sin(p),1]}},
+ // Always three of the six emitters of a row, so the run does not pump.
+ chase:  {name:'Lauf über die Traverse',ray:(e,q)=>[.55*dpSwing(q)+e.k*.34,e.top?0:.2,(((e.n-Math.floor(6*q+1e-6)+(e.top?0:3))%6)+6)%6<3?1:0]},
+ wave:   {name:'Klappen auf und ab',ray:(e,q)=>[e.k*.6,(e.top?.05:.27)+.24*dpSwing(q+.5*Math.abs(e.x)+(e.top?0:.5)),1]}
+};
+// Position in beats of the 140 grid. The last beat of every second bar runs twice as fast.
+const dpRaceBeat=(sys,f,b)=>{const q=sys.hits.slow?2*b:b,u=((q%8)+8)%8;return f.half?q+Math.max(0,u-7):.5*q};
 
 /* ---------- riffs ---------- */
 // lamps(g,z,f,s) -> [level, colour]; g group, z zone 0..3 from the centre outwards, s side.
@@ -256,6 +274,10 @@ function dpPlan(a,plans,seed,genre,variations){
     hits:m,ear,drop,at:c.i,early:clamp(dropConfig.early/a.period,.5,.9)};
    // Quick cuts on kick and snare. A track counted at 70 BPM has half as many beats.
    if(half){if(move==='snap')pic.pace=liPick(rng,[[2,1.2+heat],[4,.8]]);if(m.slow)pic.pace/=2;pic.end=liPick(rng,Object.entries(half.ends))}
+   if(genre==='trap'&&drop){ // two laser moves per picture, two bars each
+    const own=liRandom(seed,'laser-race',c.i,again),last=pictures.at(-1)?.race?.[1],draw=not=>liPick(own,Object.keys(dpRaces).map(id=>[id,id===not?0:1]));
+    const one=draw(last);pic.race=[one,draw(one)]
+   }
    if(home)used.fig[used.fig.length-1]=pic.fig;
    pictures.push(pic)
   }
@@ -264,7 +286,8 @@ function dpPlan(a,plans,seed,genre,variations){
   const st=ear.stage[into],was=into?ear.stage[into-1]:st;
   const riff=dpAll[pic.riff];
   d.sysWhy=(pic.from===into?'Neues Bild: ':'Bild bleibt: ')+dpFigures[pic.fig].name+', '+riff.name+'.'+(ear.news[into]?' Gehört: '+ear.news[into]+'.':'')+
-   (!drop?(st>was?' Eine Gruppe mehr.':' Laser bleiben für den Drop.'):riff.all||riff.solo?'':first?' Erster Schlag mit vollem Rig.':st<2?' Laser gehen in Reserve.':was<2?' Die Laser kommen zurück.':st>was?' Volles Rig.':'')+
+   (!drop?(st>was?' Eine Gruppe mehr.':' Laser bleiben für den Drop.'):riff.all||riff.solo?'':first?' Erster Schlag mit vollem Rig.':st<2?(pic.race&&half?' Nur die oberen Laser laufen weiter.':' Laser gehen in Reserve.'):was<2?' Die Laser kommen zurück.':st>was?' Volles Rig.':'')+
+   (pic.race&&pic.from===into?' Schnelle Laser: '+pic.race.map(id=>dpRaces[id].name).join(', dann ')+'.':'')+
    (ear.fills.slice(into,into+c.end-c.i).some(x=>x>=0)?' Der Kick-Fill läuft über das Rig.':'')
  }
  return pictures
@@ -301,7 +324,8 @@ function dpHalfHits(a,sys,flow,t,start){
   sound=clamp(hi*4);const u=t*e.fps-c;wob=hi-lo>.04?sound*clamp((lerp(v(c),v(c+1),u)-lo)/(hi-lo)):0
  }
  const n=Math.max(0,Math.floor(dpBeat(a,t)-start)),age=Math.min(big.age,step.age);
- return {half:true,kick:snare?0:hit,snare:snare?hit:0,step:shape(step.age,Math.min(.24,.95*step.gap)),sn:step.i,small:step.age<big.age-.03,hat:shape(hat.age,Math.min(.16,.95*hat.gap)),hn:hat.i,
+ const ahead=m.bigSnare[big.i+(big.age<1e6?1:0)]?m.big[big.i+(big.age<1e6?1:0)]-t:9;
+ return {half:true,toSnare:ahead/p,kick:snare?0:hit,snare:snare?hit:0,step:shape(step.age,Math.min(.24,.95*step.gap)),sn:step.i,small:step.age<big.age-.03,hat:shape(hat.age,Math.min(.16,.95*hat.gap)),hn:hat.i,
   wob,sound,clap:0,off:0,v:1,n,bar:Math.floor(n/4),age,gap:0,seq:step.i,run:!!flow.run,quiet:age>2.4*p&&sound<.3}
 }
 // Step of the figure at a musical position. It changes shortly before the hit it belongs to.
@@ -418,10 +442,22 @@ function dpLaserRay(x,ray,em,j,top){
  const q=dpLasers[dpFigures[x.sys.fig].laser]({x:em.p.x/11.4,s,k:j/4-1,j,top},v);
  if(!Array.isArray(q)){const dx=q.at[0]-em.p.x,dy=q.at[1]-em.p.y,dz=q.at[2]-em.p.z;ray.yaw=Math.atan2(dx,dz);ray.el=Math.atan2(dy,Math.hypot(dx,dz))}
  else [ray.yaw,ray.el]=q;
- const f=x.f,riff=dpAll[x.sys.riff];
+ const f=x.f,riff=dpAll[x.sys.riff],race=FX.strobe&&x.sys.race;let lit=1;
+ if(race){
+  const far=Math.abs(em.p.x),row=far<(top?4:7)?0:far<(top?9:10)?1:2; // emitters of a row, counted from the centre
+  const bars=Math.floor(x.b/(x.sys.hits.slow?4:8)+1e-6),r=dpRaces[race[((bars%2)+2)%2]].ray({x:em.p.x/11.4,n:s<0?2-row:3+row,s,k:j/4-1,j,top},dpRaceBeat(x.sys,f,x.b));
+  [ray.yaw,ray.el,lit]=r;
+  if(f.half){
+   // The lasers race all the time, go dark for a moment and open with the snare.
+   const C=dropConfig.half,rest=x.stage<2&&!riff.solo;
+   if(x.fill&&x.fill!=='music'&&x.part>=1||f.toSnare<C.gap||rest&&!top)return 0;
+   const alive=riff.calm&&!riff.solo?(top&&z===f.sn%3?f.step:0):Math.max(f.sound,1-ease(clamp(f.age/A.period-1)));
+   return Math.max(f.snare*(rest?C.laser[1]:1),lit*alive*lerp(C.laser[0],1,f.step)*(rest?C.laser[1]:1))
+  }
+ }
  if(x.stage<2&&!riff.solo||x.fill==='run'||x.fill&&x.fill!=='music'&&x.part>=1)return 0;
  if(!f.half&&(f.run||x.fill==='music'))return riff.laser===dpRiffs.beams.laser?0:top===(f.seq%2===0)?.6*f.kick:0;
- return FX.strobe?Math.max(riff.laser(f,top,z),top&&riff.laser!==dpRiffs.beams.laser?.8*x.flash:0):riff.solo&&top?.5:0
+ return FX.strobe?Math.max(lit*riff.laser(f,top,z),top&&riff.laser!==dpRiffs.beams.laser?.8*x.flash:0):riff.solo&&top?.5:0
 }
 
 let dropStyle='system';

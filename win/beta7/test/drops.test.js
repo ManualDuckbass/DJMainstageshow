@@ -3,7 +3,7 @@ const dir=path.join(__dirname,'..');
 const env=vm.createContext({console,lowerHit:(a,t)=>{let l=0,r=a.length;while(l<r){const m=l+r>>1;if(a[m]<t)l=m+1;else r=m}return l}});
 vm.runInContext('let A=null;const project={},FX={strobe:true,laser:true};const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),lerp=(a,b,t)=>a+(b-a)*t,ease=x=>x*x*(3-2*x),TAU=Math.PI*2;'+
  ['engine.js','drops.js'].map(f=>fs.readFileSync(path.join(dir,f),'utf8')).join('\n')+
- ';globalThis.D={dpPlan,dpFigures,dpRiffs,dpLasers,dpPoses,dpStep,dpHits,dpInstruments,dropConfig,dpLaserRay,dpListen,dpPose,dpWay,dpHalf,dpHalfTime,dpHalfRuns,dpZone,play:(a,dir,h,t)=>{A=a;const x=dpFrame(dir,t);return x&&[x,h.map(q=>dpLevel(q,dir,x))]}}',env);
+ ';globalThis.D={dpPlan,dpFigures,dpRiffs,dpLasers,dpPoses,dpStep,dpHits,dpInstruments,dropConfig,dpLaserRay,dpListen,dpPose,dpWay,dpHalf,dpHalfTime,dpHalfRuns,dpZone,dpRaces,play:(a,dir,h,t)=>{A=a;const x=dpFrame(dir,t);return x&&[x,h.map(q=>dpLevel(q,dir,x))]}}',env);
 const {D}=env;
 // drops: list of lengths in bars. claps / offs switch the instruments on.
 function song(drops,{period=60/130,claps=true,offs=true,lab='drop',hi=()=>.3,extra=[]}={}){
@@ -179,5 +179,28 @@ test('never more than three flashes of the rig in one second, however fast the m
     if(!up){lo=Math.min(lo,v);if(v>lo+.25){up=true;hi=v;flashes.push([t,c.direction.sys.riff])}}else{hi=Math.max(hi,v);if(v<hi-.25){up=false;lo=v}}
    }}
   for(const [t,riff] of flashes){const n=flashes.filter(q=>q[0]>=t&&q[0]<t+.98).length;assert.ok(n<=3,JSON.stringify(o)+' '+seed+' '+riff+' '+n+' ab '+t.toFixed(2))}
+ }
+});
+// The real laser emitters: six above, six below, nine beams each
+const emitters=[...[-10.6,-6.4,-2.2,2.2,6.4,10.6].map(x=>({p:{x,y:10,z:-13},top:true})),...[-9.4,-5.6,5.6,9.4,-11.4,11.4].map(x=>({p:{x,y:.95,z:-11.6},top:false}))];
+const lasers=(a,c,t)=>{const x=D.play(a,{c,flow:flowAt(a,t)},rig.slice(0,1),t)[0],o=[];for(const e of emitters)for(let j=0;j<9;j++){const ray={};ray.on=D.dpLaserRay(x,ray,e,j,e.top);o.push(ray)}return o};
+test('lasers in a half-time drop are fast, open on the snare and never flicker as a whole',()=>{
+ for(const grid of [140,70])for(let seed=1;seed<=12;seed++){
+  const [a,p,,ev]=halfSong(16,{grid,roll:16});D.dpPlan(a,p,seed,'trap');let way=0,time=0,last=null,lo=9,hi=0,up=false;const flashes=[];
+  for(const {c} of p){assert.equal(c.direction.sys.race.length,2);for(let t=a.beats[4*c.i];t<a.beats[4*c.end];t+=1/60){
+   const l=lasers(a,c,t),v=l.reduce((s,q)=>s+q.on,0)/l.length;assert.ok(l.every(q=>Number.isFinite(q.yaw+q.el)&&q.on>=0&&q.on<=1));
+   if(last){way+=l.reduce((s,q,i)=>s+Math.hypot(q.yaw-last[i].yaw,q.el-last[i].el),0)/l.length;time+=1/60}last=l;
+   if(!up){lo=Math.min(lo,v);if(v>lo+.25){up=true;hi=v;flashes.push(t)}}else{hi=Math.max(hi,v);if(v<hi-.25){up=false;lo=v}}
+  }}
+  assert.ok(way/time>2,seed+' '+way/time);for(const t of flashes)assert.ok(flashes.filter(q=>q>=t&&q<t+.98).length<=3,seed+' '+t);
+  for(const {c} of p)for(const [t] of ev.snare.filter(q=>q[1]===1&&q[0]>a.beats[4*c.i]&&q[0]<a.beats[4*c.end]-4*a.period)){
+   const on=u=>lasers(a,c,u).filter((q,i)=>i<54).reduce((s,q)=>s+q.on,0)/54;assert.ok(on(t+.03)>.6&&on(t-.04)<.05,seed+' '+on(t+.03)+' '+on(t-.04))
+  }
+ }
+});
+test('fast lasers belong to Trap and Dubstep and move without jumps when the speed changes',()=>{
+ for(const genre of ['house','edm','techno'])for(const x of plan([16],5,genre)[0])assert.equal(x.race,undefined);
+ for(const id in D.dpRaces)for(const top of [true,false])for(const x of [-.9,.2])for(let q=0;q<3;q++){
+  const e={x,n:x<0?0:3,s:Math.sign(x),k:.5,j:6,top},[p,r]=[D.dpRaces[id].ray(e,q),D.dpRaces[id].ray(e,q+1)];assert.ok(Math.abs(p[0]-r[0])+Math.abs(p[1]-r[1])+Math.abs(p[2]-r[2])<1e-6,id)
  }
 });
