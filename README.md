@@ -1,1 +1,29 @@
-# DJMainstageshow
+# DJMainstageshow · Mainstage 2.0 Beta 2
+
+Lokale Lichtshow für aufgenommene DJ-Sets unter Windows 11 x64. Enthalten sind die virtuelle Bühne, das Lichtpult, der Show-Editor, die automatische Lichtregie, der Blindtest und der Videoexport. Die Show kann schnelle Lichtwechsel enthalten.
+
+## Installation
+
+Der Installer heißt Mainstage-Beta-Setup-2.0.0.2-x64.exe. Er benötigt Microsoft Edge WebView2. Zur Bedienung siehe [Kurzstart](win/beta7/Kurzstart.txt).
+
+Beim ersten Track mit aktivierter KI lädt die App rund 875 MB an Paketen und Modellgewichten. Die Analyse läuft lokal auf der CPU. Demucs trennt Spuren für All-In-One-Infer. Das Programm übernimmt passende Beatpositionen und Abschnittsgrenzen und kombiniert diese mit der internen Kick-Analyse. Bei Fehlern bleibt die klassische Analyse verfügbar. Cache und Protokoll liegen unter %LOCALAPPDATA%/Mainstage/AI2.
+
+## Windows-Installer unter Linux bauen
+
+Benötigt werden Bash, Python 3.12 mit pefile, MinGW-w64 x64 (POSIX, einschließlich windres), NSIS 3 und 7-Zip mit dem Befehl 7z. Im Projektstamm ausführen
+
+    bash win/beta7/package.sh
+
+Der Installer entsteht im Projektstamm. Das Skript extrahiert die enthaltenen Dateien und prüft Prüfsumme, Architektur, eingebettete Oberfläche und Paketinhalt. Für einen vollständigen Funktionstest unter Windows einen eigenen Track mit und ohne KI laden, die Show speichern und nach einem Neustart erneut öffnen.
+
+## Aufbau
+
+- focus131.html enthält die Basis der Bühne. prepare.py erzeugt daraus mit den Modulen in win/beta7 die eingebettete Oberfläche.
+- main.cpp und bridge.inc verbinden WebView2 mit dem lokalen Analyseprozess.
+- worker.py verarbeitet Analyseberichte und startet Runtime/aiworker.py. Runtime/packages.json und Runtime/weights.json enthalten Downloadadressen und SHA-256-Prüfsummen.
+- aib enthält die Abhängigkeitslisten der KI-Umgebung. Für den Build gelten die Manifeste in Runtime.
+- win/build131/setup.nsi dient als Vorlage für setupgen.py.
+
+## Fremdkomponenten und Rechte
+
+Lizenztexte liegen unter win/beta7/Runtime und win/beta7/wv sowie in der eingebetteten Oberfläche. Für All-In-One-Infer wurde die madmom-infer-Abhängigkeit auf das lokale Wheel umgestellt. Die Kennzeichnungen der Harmonix-Gewichte unterscheiden sich zwischen Modellseite und Paketmanifest (MIT bzw. CC BY-NC-SA 4.0). Vor kommerzieller Verwendung die Rechte klären. Eigene Tracks, Modellgewichte und Analyseergebnisse gehören nicht ins Repository.

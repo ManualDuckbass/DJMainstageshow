@@ -1,0 +1,19 @@
+<style>
+#blindBox{color:#ebf4ff;background:#0e1520;border:1px solid #425060;box-shadow:0 12px 64px #000b;border-radius:16px;width:min(440px,93vw);max-height:92vh;padding:20px;font:14px/1.5 system-ui}
+#blindBox::backdrop{background:#050811c9}
+#blindBox.onStage{position:fixed;inset:auto 0 15px;margin:auto;padding:8px 14px;width:max-content;background:#080e19da}
+#blindBox.onStage::backdrop{background:transparent}
+body.blindStage .ui,body.blindStage #toast,body.blindStage #plan{visibility:hidden!important}
+#blindBox h2{margin:0 0 8px;font-size:19px}
+#blindBox p{color:#bccbd8;margin:8px 0 14px}
+#blindBox button,#blindBox select{background:#243042;border:1px solid #42546a;border-radius:8px;color:#f5f8ff;padding:8px 11px;font:inherit;cursor:pointer}
+#blindBox button.primary{background:#7ae7cf;color:#07221e;font-weight:650}
+#blindBox button:disabled{opacity:.42;cursor:default}
+#blindBox .options{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin-top:12px}
+#blindBox.onStage .options{margin:0}
+#blindBox .metric{display:grid;grid-template-columns:1fr 65px 65px;align-items:center;gap:8px;margin:6px 0}
+#blindBox .metric select{width:100%;padding:5px}
+#blindBox .score{color:#87ebd4;font-weight:650}
+#blindBox #blindClose{margin-left:auto}
+</style>
+<dialog id="blindBox" aria-label="Lichtregie vergleichen"></dialog>

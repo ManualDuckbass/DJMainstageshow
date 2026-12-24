@@ -1,0 +1,30 @@
+MAINSTAGE 2.0 · BETA 2
+Windows 11 x64 | Ausgabe 2.0.0.2
+
+Erster Start
+Öffne „Mainstage Beta“ im Startmenü. Die App benötigt Microsoft Edge WebView2 Runtime. Falls sie fehlt, bietet der Startdialog die offizielle Downloadseite an. Python ist im Paket enthalten. Es ist kein separates Python-Setup erforderlich.
+
+Dein erster Track
+Mit Strg + O oder „Track laden“ wählst du Musik aus. Die Analyse läuft lokal. Schalte bei Bedarf zuerst Strobe aus. Die Show enthält schnelle Lichtwechsel. Es gibt keine abschließende Blitzprüfung. F11 wechselt ins Vollbild.
+
+Regie vergleichen
+1. Wähle dein Genre sowie den Stil Festival oder Club.
+2. Öffne „Mein Showplan“ und wähle den Drop aus.
+3. „Lichtregie“ wechselt zwischen der bisherigen und der kontextabhängigen Regie. „Variante“ verändert den gewählten Drop-Abschnitt. Mit „Musikalischer Kontext“ öffnest du die Hörmarken. Das Fragezeichen kennzeichnet eine unsichere Vermutung.
+4. Über „Blindtest“ laufen zwei bis zu 30 Sekunden lange Ausschnitte in zufälliger Reihenfolge. Esc beendet den Vergleich. Die Bewertungen bleiben im Beta-Profil.
+5. „Show speichern“ legt einen lokalen Stand an. Öffne dieselbe Musikdatei erneut, um den Entwurf aufzurufen. Prüfe vor einem längeren Export eine kurze Probe.
+
+Optionale Analyseberichte
+„Analysebericht nutzen“ öffnet die Audiodatei über einen separaten Dialog. Beispiel für ein Dateipaar im gleichen Ordner
+Set.wav
+Set.wav.analysis.json
+Unterstützt werden die vollständigen vier Messläufe im Mainstage-Phase-1-Format A oder B zur identischen Datei. Die Beta prüft den Dateiabgleich und ergänzt ein kompatibles 4/4-Raster. Der Entwurf mit externem Raster ist separat. Bei fehlendem oder ungeeignetem Bericht bleibt die interne Analyse aktiv.
+
+Installation, Aktualisierung und Rückkehr
+Die Beta wird für das aktuelle Konto separat installiert. Die 1.x-Version und die portablen Testausgaben behalten ihre eigenen Profile. Es gibt keine automatische Übernahme von Projekten. Für eine Profilkopie zuerst die Beta schließen und den ganzen Ordner %LOCALAPPDATA%\Mainstage\Beta2 sichern. Musik und Videos separat aufbewahren.
+Vor einer erneuten Installation Mainstage Beta schließen. Zur Rückkehr die bisherige Version öffnen. Entferne bei Bedarf nur „Mainstage Beta“ über Einstellungen > Apps > Installierte Apps. Das Beta-Profil bleibt erhalten.
+
+Automatische KI-Analyse
+Track laden oder hineinziehen. Beim ersten Mal lädt Mainstage Pakete und Modellgewichte von PyPI, PyTorch, Hugging Face und Meta. Mehrere GB freien Platz einplanen. Der Track wird lokal verarbeitet. HTDemucs trennt Instrumente für All-In-One-Infer. Passende Beats und Abschnittsgrenzen ergänzen die klassische Kick-Analyse. Bei unpassendem Raster bleibt die klassische Show aktiv. Für bisherige Entwürfe KI vor dem Öffnen abwählen. Die KI-Variante verwendet einen separaten Speicherstand.
+Bei Fehlern Internet und Microsoft Visual C++ Redistributable x64 prüfen. Fehlerprotokoll und Cache liegen unter %LOCALAPPDATA%\Mainstage\AI2. Zum Zurücksetzen nach Schließen der App diesen Ordner entfernen. Nach Abbruch können dort temporäre Audiospuren zurückbleiben.
+Harmonix-Gewichte sind unterschiedlich gekennzeichnet (MIT bzw. CC BY-NC-SA 4.0). Vor kommerzieller Nutzung insbesondere für monetarisierte Videos die Rechte klären.

@@ -1,0 +1,6 @@
+set -eu
+source vars
+python prepare.py
+$CXX -std=c++17 -DUNICODE -D_UNICODE -Os -fstack-protector-strong -Wall -Wno-unknown-pragmas -Iwv/build/native/include -c main.cpp -o main.o
+x86_64-w64-mingw32-windres --preprocessor=x86_64-w64-mingw32-gcc-posix --preprocessor-arg=-E --preprocessor-arg=-xc --preprocessor-arg=-DRC_INVOKED main.rc -O coff -o appres.o
+$CXX -mwindows -municode -fstack-protector-strong -static -s main.o appres.o wv/build/native/x64/WebView2Loader.dll.lib -lcrypt32 -ldwmapi -lole32 -luuid -lshlwapi -lcomdlg32 -lshell32 -o Mainstage.exe
