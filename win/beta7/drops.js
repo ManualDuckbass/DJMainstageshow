@@ -286,7 +286,7 @@ function dpPlan(a,plans,seed,genre,variations){
   const st=ear.stage[into],was=into?ear.stage[into-1]:st;
   const riff=dpAll[pic.riff];
   d.sysWhy=(pic.from===into?'Neues Bild: ':'Bild bleibt: ')+dpFigures[pic.fig].name+', '+riff.name+'.'+(ear.news[into]?' Gehört: '+ear.news[into]+'.':'')+
-   (!drop?(st>was?' Eine Gruppe mehr.':' Laser bleiben für den Drop.'):riff.all||riff.solo?'':first?' Erster Schlag mit vollem Rig.':st<2?(pic.race&&half?' Nur die oberen Laser laufen weiter.':' Laser gehen in Reserve.'):was<2?' Die Laser kommen zurück.':st>was?' Volles Rig.':'')+
+   (!drop?(st>was?' Eine Gruppe mehr.':' Laser bleiben für den Drop.'):riff.all||riff.solo?'':first?' Erster Schlag mit vollem Rig.':st<2?(pic.race&&half?' Nur wenige Laser laufen weiter.':' Laser gehen in Reserve.'):was<2?' Die Laser kommen zurück.':st>was?' Volles Rig.':'')+
    (pic.race&&pic.from===into?' Schnelle Laser: '+pic.race.map(id=>dpRaces[id].name).join(', dann ')+'.':'')+
    (ear.fills.slice(into,into+c.end-c.i).some(x=>x>=0)?' Der Kick-Fill läuft über das Rig.':'')
  }
@@ -447,11 +447,16 @@ function dpLaserRay(x,ray,em,j,top){
   const far=Math.abs(em.p.x),row=far<(top?4:7)?0:far<(top?9:10)?1:2; // emitters of a row, counted from the centre
   const bars=Math.floor(x.b/(x.sys.hits.slow?4:8)+1e-6),r=dpRaces[race[((bars%2)+2)%2]].ray({x:em.p.x/11.4,n:s<0?2-row:3+row,s,k:j/4-1,j,top},dpRaceBeat(x.sys,f,x.b));
   [ray.yaw,ray.el,lit]=r;
+  // Few beams, so that each movement can be read: every second beam, and two pairs of emitters unless the light runs along the row.
+  const move=race[((bars%2)+2)%2],pairs=x.stage<2&&!riff.solo?1:2;
+  if(j%2)return 0;
+  const sparse=f.half&&riff.calm&&!riff.solo; // here every hit picks the next pair
+  if(sparse)lit=1;else if(row>=pairs&&move!=='chase')lit=0;
   if(f.half){
-   // The lasers race all the time, go dark for a moment and open with the snare.
-   const C=dropConfig.half,rest=x.stage<2&&!riff.solo;
-   if(x.fill&&x.fill!=='music'&&x.part>=1||f.toSnare<C.gap||rest&&!top)return 0;
-   const alive=riff.calm&&!riff.solo?(top&&z===f.sn%3?f.step:0):Math.max(f.sound,1-ease(clamp(f.age/A.period-1)));
+   // One row plays at a time. It races, goes dark for a moment and opens completely with the snare.
+   const C=dropConfig.half,rest=x.stage<2&&!riff.solo,mine=top===((((bars%2)+2)%2===0)===(x.sys.flip>0));
+   if(x.fill&&x.fill!=='music'&&x.part>=1||f.toSnare<C.gap||!mine)return 0;
+   const alive=sparse?(row===f.sn%pairs?lerp(.4,1,f.step):0):Math.max(f.sound,1-ease(clamp(f.age/A.period-1)));
    return Math.max(f.snare*(rest?C.laser[1]:1),lit*alive*lerp(C.laser[0],1,f.step)*(rest?C.laser[1]:1))
   }
  }

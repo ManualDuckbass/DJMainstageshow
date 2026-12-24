@@ -188,13 +188,13 @@ test('lasers in a half-time drop are fast, open on the snare and never flicker a
  for(const grid of [140,70])for(let seed=1;seed<=12;seed++){
   const [a,p,,ev]=halfSong(16,{grid,roll:16});D.dpPlan(a,p,seed,'trap');let way=0,time=0,last=null,lo=9,hi=0,up=false;const flashes=[];
   for(const {c} of p){assert.equal(c.direction.sys.race.length,2);for(let t=a.beats[4*c.i];t<a.beats[4*c.end];t+=1/60){
-   const l=lasers(a,c,t),v=l.reduce((s,q)=>s+q.on,0)/l.length;assert.ok(l.every(q=>Number.isFinite(q.yaw+q.el)&&q.on>=0&&q.on<=1));
+   const l=lasers(a,c,t),v=l.reduce((s,q)=>s+q.on,0)/30;assert.ok(l.filter(q=>q.on>0).length<=30);assert.ok(l.every(q=>Number.isFinite(q.yaw+q.el)&&q.on>=0&&q.on<=1));
    if(last){way+=l.reduce((s,q,i)=>s+Math.hypot(q.yaw-last[i].yaw,q.el-last[i].el),0)/l.length;time+=1/60}last=l;
    if(!up){lo=Math.min(lo,v);if(v>lo+.25){up=true;hi=v;flashes.push(t)}}else{hi=Math.max(hi,v);if(v<hi-.25){up=false;lo=v}}
   }}
   assert.ok(way/time>2,seed+' '+way/time);for(const t of flashes)assert.ok(flashes.filter(q=>q>=t&&q<t+.98).length<=3,seed+' '+t);
   for(const {c} of p)for(const [t] of ev.snare.filter(q=>q[1]===1&&q[0]>a.beats[4*c.i]&&q[0]<a.beats[4*c.end]-4*a.period)){
-   const on=u=>lasers(a,c,u).filter((q,i)=>i<54).reduce((s,q)=>s+q.on,0)/54;assert.ok(on(t+.03)>.6&&on(t-.04)<.05,seed+' '+on(t+.03)+' '+on(t-.04))
+   const on=u=>lasers(a,c,u).reduce((s,q)=>s+q.on,0)/30;assert.ok(on(t+.03)>.6&&on(t-.04)<.05,seed+' '+on(t+.03)+' '+on(t-.04))
   }
  }
 });
