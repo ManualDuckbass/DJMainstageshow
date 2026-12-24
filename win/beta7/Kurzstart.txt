@@ -26,6 +26,13 @@ Groove und Drop laufen, als säße jemand am Pult. Köpfe und Laser bilden gemei
 Bei 30 Bildern pro Sekunde wird aus 1/32 jeder zweite Schlag, sonst entsteht Dauerlicht. Für schnelle Rolls Videos mit 60 Bildern exportieren.
 „Licht-Versatz“ im Kick-Sync-Bereich verschiebt das Licht um bis zu 150 ms. Positiv = früher, negativ = später, zum Beispiel für Bluetooth-Lautsprecher. Videos bleiben unverändert.
 
+Pult-Fenster
+„Pult-Fenster“ unten in der Leiste öffnet ein zweites Fenster, bei zwei Bildschirmen auf dem anderen. Dort liegen fertige Szenen für Intro, Build-Up, Drop, Break und Outro.
+Links auf eine Szene klicken startet sie, noch ein Klick beendet sie und das vorherige Licht läuft weiter. „Start: Takt“ wartet auf den nächsten Takt. Build-Ups führen am Ende selbst in einen Drop. „Weiter“ (Enter) springt zum nächsten Schritt, „Halten“ bleibt stehen, „Automatik“ gibt das Licht zurück an die Musik. Die Tasten auf den Szenen gelten im Pult-Fenster.
+Mit dem Stift bearbeitest du eine Szene, „+ Szene“ legt eine neue an. Jede Szene besteht aus Schritten mit Länge, Überblendung, Farben, Scheinwerfern, Laser, LED-Wand, Nebel und Effekt. Alles wird automatisch gespeichert. „Original“ stellt eine mitgelieferte Szene wieder her.
+„+ In den Ablauf“ setzt die Szene an der aktuellen Stelle des Tracks ein, sie läuft dann auch im Video. Spätere Änderungen an der Szene ändern den Ablauf nicht.
+Der Mixer regelt Lampengruppen, Laser, LED-Wand, Blinder und Strobe, auch während der Automatik. Er gilt nicht für Videos und steht nach dem Schließen des Fensters wieder auf 100 %.
+
 rekordbox-XML
 In rekordbox zuerst unter Einstellungen > Erweitert > rekordbox xml den Export des Beatgrids einschalten (BPM Change Points). Dann Datei > Sammlung im xml-Format exportieren. In Mainstage auf der Startseite „rekordbox-XML laden“ wählen oder die Datei ins Fenster ziehen. Die Sammlung bleibt gespeichert, nach Änderungen in rekordbox neu exportieren und laden.
 Beim Öffnen eines Tracks sucht Mainstage den Eintrag über Länge, Dateigröße und Namen, übernimmt BPM, Takt und Cues und gleicht den Zeitversatz an den Kicks aus. Passt das Raster nicht, bleibt die eigene Analyse aktiv und der Grund wird angezeigt. Die XML enthält keine einzelnen Kicks und keine Phrasen. Cues mit Namen wie Build, Drop oder Break setzen Abschnitte, Cues ohne Namen sind nur ein Hinweis. Mainstage speichert Titel und Dateinamen, keine Ordner. Mit rekordbox entsteht ein eigener Showplan, der bisherige bleibt erhalten. Für aufgenommene Sets passt das Raster einzelner Tracks nicht.

@@ -66,7 +66,8 @@ static HRESULT receive(ICoreWebView2*,ICoreWebView2WebMessageReceivedEventArgs* 
  LPWSTR src=nullptr,msg=nullptr;a->get_Source(&src);
  if(src&&!wcscmp(src,entry)&&SUCCEEDED(a->TryGetWebMessageAsString(&msg))&&msg){
   wstring s=msg;
-  if(s==L"stop:"+id){stopJob();releaseFile();track.clear();id.clear();}
+  if(s==L"pult")raisePult();
+  else if(s==L"stop:"+id){stopJob();releaseFile();track.clear();id.clear();}
   else if(s.size()==38&&s.substr(0,6)==L"begin:"&&s.find_first_not_of(L"0123456789abcdef",6)==wstring::npos){
     stopJob();releaseFile();id=s.substr(6);track.clear();
     wchar_t tmp[MAX_PATH+1]={};DWORD len=GetTempPathW(MAX_PATH,tmp);
