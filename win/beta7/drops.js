@@ -30,6 +30,7 @@ const dropConfig={
  half:{
   slow:.62,        // longer beats (seconds) mean that the track was counted at 70 instead of 140 BPM
   lead:1.3,        // how much stronger the snare beat must be than every other beat
+  sure:1.1,        // enough when the kick also skips the snare beat and sits two beats away from it
   strong:.7,       // share of the usual snare strength from which a hit counts as a snare
   space:.34,       // seconds between two hits of the whole rig, so at most three per second. Faster hits travel
   picture:4,       // bars per picture
@@ -121,10 +122,10 @@ const dpHalf={
  split:  {name:'Schläge links und rechts im Wechsel',open:.8,end:1,
   lamps:(g,z,f,s)=>[(f.sn%2?1:-1)===s&&(!f.small||z>4)?f.step:0,g==='back'?0:1],laser:(f,top)=>top?.8*f.snare:0},
  hatrun: {name:'Hi-Hats laufen über den Ring, darunter schlägt die Kick',needs:['hats'],open:.8,end:.9,
-  lamps:(g,z,f)=>g==='ring'||g==='outer'?[z===[0,2,3,5][f.hn%4]?.7*f.hat:0,1]:[f.kick,0],laser:(f,top)=>top?0:.7*f.kick},
- empty:  {name:'Dunkelheit, nur Kick und Snare reißen sie auf',calm:1,wall:.4,open:.6,end:.4,
+  lamps:(g,z,f)=>g==='ring'||g==='outer'?[z===[0,2,3,5][f.hn%4]?.5*f.hat:0,1]:[f.kick,0],laser:(f,top)=>top?0:.7*f.kick},
+ empty:  {name:'Dunkelheit, nur Kick und Snare reißen sie auf',calm:1,wall:.4,open:.15,end:.4,
   lamps:(g,z,f)=>[g==='floor'?.6*f.kick:0,0],laser:(f,top,z)=>top&&z===f.sn%3?.7*f.step:0},
- beamrun:{name:'Laser spielen den Bass, die Köpfe nur die Snare',calm:1,solo:1,wall:.35,open:.6,end:.3,
+ beamrun:{name:'Laser spielen den Bass, die Köpfe nur die Snare',calm:1,solo:1,wall:.35,open:.15,end:.3,
   lamps:()=>[0,0],laser:(f,top,z)=>top?(z===f.sn%3?f.step:0):.8*f.snare}
 };
 const dpAll={...dpRiffs,...dpHalf};
@@ -152,21 +153,37 @@ function dpHalfTime(a,s){
  const snare=cut(q),power=[0,0,0,0];
  for(let i=s.b0;i<s.b1;i++)for(let k=0;k<4;k++){const t=a.beats[4*i+k];let v=0;for(const x of snare)if(Math.abs(x[0]-t)<.12*p)v=Math.max(v,x[1]);power[k]+=v/bars}
  const score=slow?[power[1]+power[3],power[0]+power[2]].map(x=>x/2):power,sorted=[...score].sort((x,y)=>y-x);
- if(sorted[0]<.3||sorted[0]<C.lead*sorted[1])return null;
- const hard=snare.filter(x=>x[1]>=C.strong*sorted[0]).map(x=>x[0]),close=(list,t,w)=>dpNear(list,t,w);
+ const top=score.indexOf(sorted[0]),onKick=k=>{let n=0;for(let i=s.b0;i<s.b1;i++)if(dpNear(a.hits.sync.t,a.beats[4*i+k],.12*p))n++;return n/bars};
+ const lead=!slow&&onKick(top)<.3&&onKick((top+2)%4)>=.5?C.sure:C.lead;
+ if(sorted[0]<.3||sorted[0]<lead*sorted[1])return null;
+ // Bright synths look like snares. Only a hit on the snare beat is one, other strong hits join the fast ones.
+ const close=(list,t,w)=>dpNear(list,t,w),backs=[];for(let i=s.b0;i<s.b1;i++)for(const k of slow?[1-top,3-top]:[top])backs.push(a.beats[4*i+k]);
+ const loud=snare.filter(x=>x[1]>=C.strong*sorted[0]).map(x=>x[0]),hard=loud.filter(t=>close(backs,t,.12*p));
  const kicks=cut(a.hits.sync).map(x=>x[0]).filter(t=>!close(hard,t,.07)),big=[];
  // The whole rig: snares first, then every kick that leaves enough room.
  const room=(t,w)=>big.every(x=>Math.abs(x[0]-t)>=w);
  for(const t of hard)if(room(t,C.space))big.push([t,1]);
  for(const t of kicks)if(room(t,C.space))big.push([t,0]);
  big.sort((x,y)=>x[0]-y[0]);
- const step=[];for(const t of [...hard,...kicks,...cut(a.hits.bass).map(x=>x[0])].sort((x,y)=>x-y))if(!step.length||t-step.at(-1)>.06)step.push(t);
+ const step=[];for(const t of [...loud,...kicks,...cut(a.hits.bass).map(x=>x[0])].sort((x,y)=>x-y))if(!step.length||t-step.at(-1)>.06)step.push(t);
  const hats=cut(a.hats).map(x=>x[0]),grid=slow?4:2;let on=0,depth=0,n=0;
  for(let b=4*s.b0;b<4*s.b1;b++){
   const t=a.beats[b],len=(a.beats[b+1]??t+p)-t;for(let k=0;k<grid;k++)if(close(hats,t+k*len/grid,.1*len))on++;
   if(a.env?.mid){let lo=9,hi=0;for(let i=Math.floor(t*a.env.fps);i<(t+len)*a.env.fps;i++){const v=a.env.mid[i]||0;lo=Math.min(lo,v);hi=Math.max(hi,v)}if(hi>.1){depth+=(hi-lo)/hi;n++}}
  }
  return {half:true,slow,big:big.map(x=>x[0]),bigSnare:big.map(x=>x[1]),step,hats,hatShare:on/(4*bars*grid),wobble:n>2*bars?depth/n:0}
+}
+// A section may start in half-time and turn into a straight beat, so every four bars are heard on their own.
+function dpHalfRuns(a,s){
+ const runs=[];
+ for(let i=s.b0;i<s.b1;i+=4){
+  const end=s.b1-i<6?s.b1:i+4,half=!!dpHalfTime(a,{b0:i,b1:end}),r=runs.at(-1);
+  if(r&&r.half===half)r.b1=end;else runs.push({b0:i,b1:end,half});
+  if(end===s.b1)break
+ }
+ // Four bars that differ from both sides are a fill, not a change of style.
+ for(let i=1;i+1<runs.length;i++)if(runs[i].b1-runs[i].b0<=4){runs[i-1].b1=runs[i+1].b1;runs.splice(i--,2)}
+ return runs.map(r=>({...r,hits:{...dpInstruments(a,r),...(r.half?dpHalfTime(a,r):null)}}))
 }
 // What a listener notices, bar by bar: how full it is, what is new, where the drummer plays a fill.
 function dpListen(a,s,hero){
@@ -203,13 +220,13 @@ function dpPlan(a,plans,seed,genre,variations){
  for(const plan of plans){
   const c=plan.c,d=c.direction,drop=plan.role==='drop';if(!d||!drop&&plan.role!=='groove'){pic=null;continue}
   if(plan.part!==part){part=plan.part;opened.riff.clear();opened.fig.clear()}
-  if(!heard.has(c.s))heard.set(c.s,{hits:{...dpInstruments(a,c.s),...(genre==='trap'?dpHalfTime(a,c.s):null)},ear:dpListen(a,c.s,plan.hero||!!plan.drop?.hero)});
-  const {hits:m,ear}=heard.get(c.s);
+  if(!heard.has(c.s))heard.set(c.s,{runs:genre==='trap'?dpHalfRuns(a,c.s):[{b1:1/0,hits:dpInstruments(a,c.s)}],ear:dpListen(a,c.s,plan.hero||!!plan.drop?.hero)});
+  const {runs,ear}=heard.get(c.s),m=(runs.find(r=>c.i<r.b1)||runs.at(-1)).hits;
   const half=m.half?dropConfig.half:null,table=half?dpHalf:dpRiffs;
   if(!drop&&!m.half&&m.kickShare<.5){pic=null;continue} // no beat, no riff
-  const into=c.i-c.s.b0,again=variations?.[c.mark]|0,first=!pic||pic.s!==c.s,age=first?0:into-pic.from;
+  const into=c.i-c.s.b0,again=variations?.[c.mark]|0,turn=!!pic&&pic.s===c.s&&pic.hits!==m,first=!pic||pic.s!==c.s,age=first?0:into-pic.from;
   // A person changes the picture when something new is heard, otherwise at the end of a long phrase.
-  if(first||again||age>=4&&ear.news[into]||age>=(dpAll[pic.riff].solo?4:(half||dropConfig).picture*(drop?1:2))){
+  if(first||again||turn||age>=4&&ear.news[into]||age>=(dpAll[pic.riff].solo?4:(half||dropConfig).picture*(drop?1:2))){
    const rng=liRandom(seed,'drop-picture',c.i,again),last=drop&&c.s.b1-c.i<=(half||dropConfig).picture&&!first,heat=plan.mood.heat;
    const own=pictures.filter(p=>p.s===c.s);
    const pick=(kind,table,weight)=>{
@@ -218,7 +235,7 @@ function dpPlan(a,plans,seed,genre,variations){
     used[kind].push(id);if(open)opened[kind].add(id);return id
    };
    // Without news only one thing changes at a time.
-   const keep=first||again||ear.news[into]||dpAll[pic.riff].solo?'':rng()<.5?'fig':'riff';
+   const keep=first||again||turn||ear.news[into]||dpAll[pic.riff].solo?'':rng()<.5?'fig':'riff';
    const riff=keep==='riff'?pic.riff:pick('riff',table,(id,x)=>{
     if(x.needs?.includes('wob')&&m.wobble<half.wobble||x.needs?.includes('hats')&&m.hatShare<half.hats)return 0;
     if(x.needs?.includes('clap')&&m.clapShare<dropConfig.clap||x.needs?.includes('off')&&m.offShare<dropConfig.offbeat||id===pic?.riff)return 0;
@@ -343,7 +360,8 @@ function dpFrame(dir,t){
  // The fill of the drummer comes first. Otherwise a picture may be closed by hand.
  const heardFill=e.fills[bar]>=0&&part>=e.fills[bar]-.05,close=!heardFill&&sys.drop&&part>=2&&bar===sys.to-1&&bar+1<e.stage.length;
  // New sound: one flash of the whole rig, pressed by hand.
- const flash=bar&&e.news[bar]&&e.news[bar]!=='es wird dünner'?(t-A.beats[4*(sys.s.b0+bar)]-sys.late)/(dropConfig.flash*A.period):-1;
+ // Half-time counts the flashes of the whole rig, so there it needs a real hit to go with.
+ const flash=bar&&e.news[bar]&&e.news[bar]!=='es wird dünner'&&(!f.half||dpNear(sys.hits.big,A.beats[4*(sys.s.b0+bar)],.15*A.period))?(t-A.beats[4*(sys.s.b0+bar)]-sys.late)/(dropConfig.flash*A.period):-1;
  // The first bars of a drop are played with the master fully up, then it is ridden.
  const push=sys.drop?1-ease(clamp((bar+part/4-2)/3)):0;
  return {sys,dev:d.dev,b,f,push,stage:e.stage[bar],fill:heardFill?'music':close?sys.end:'',part:part-2,

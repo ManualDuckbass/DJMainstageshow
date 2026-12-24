@@ -3,7 +3,7 @@ const dir=path.join(__dirname,'..');
 const env=vm.createContext({console,lowerHit:(a,t)=>{let l=0,r=a.length;while(l<r){const m=l+r>>1;if(a[m]<t)l=m+1;else r=m}return l}});
 vm.runInContext('let A=null;const project={},FX={strobe:true,laser:true};const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),lerp=(a,b,t)=>a+(b-a)*t,ease=x=>x*x*(3-2*x),TAU=Math.PI*2;'+
  ['engine.js','drops.js'].map(f=>fs.readFileSync(path.join(dir,f),'utf8')).join('\n')+
- ';globalThis.D={dpPlan,dpFigures,dpRiffs,dpLasers,dpPoses,dpStep,dpHits,dpInstruments,dropConfig,dpLaserRay,dpListen,dpPose,dpWay,dpHalf,dpHalfTime,dpZone,play:(a,dir,h,t)=>{A=a;const x=dpFrame(dir,t);return x&&[x,h.map(q=>dpLevel(q,dir,x))]}}',env);
+ ';globalThis.D={dpPlan,dpFigures,dpRiffs,dpLasers,dpPoses,dpStep,dpHits,dpInstruments,dropConfig,dpLaserRay,dpListen,dpPose,dpWay,dpHalf,dpHalfTime,dpHalfRuns,dpZone,play:(a,dir,h,t)=>{A=a;const x=dpFrame(dir,t);return x&&[x,h.map(q=>dpLevel(q,dir,x))]}}',env);
 const {D}=env;
 // drops: list of lengths in bars. claps / offs switch the instruments on.
 function song(drops,{period=60/130,claps=true,offs=true,lab='drop',hi=()=>.3,extra=[]}={}){
@@ -149,6 +149,13 @@ test('half-time drops use their own riffs, change every four bars and use all of
  }
  assert.equal(Object.keys(n).length,Object.keys(D.dpHalf).length,JSON.stringify(n));assert.ok(Math.max(...Object.values(n))<.35*800,JSON.stringify(n))
 });
+test('a drop that turns from half-time into a straight beat changes its riffs there',()=>{
+ const [a,p,s]=halfSong(16);const cut=a.beats[4*(s.b0+8)]-.05,late=t=>t>cut;
+ const only=(h,list)=>{const x=h.t.map((t,i)=>[t,h.v[i]]).filter(q=>!late(q[0])).concat(list).sort((q,r)=>q[0]-r[0]);h.t=x.map(q=>q[0]);h.v=x.map(q=>q[1])},rest=a.beats.map((t,i)=>[t,i]).filter(q=>late(q[0]));
+ only(a.hits.sync,rest.map(q=>[q[0],1]));only(a.hits.snare,rest.filter(q=>q[1]%2).map(q=>[q[0],1]));
+ const runs=D.dpHalfRuns(a,s);assert.deepEqual([...runs.map(r=>r.half)],[true,false]);assert.equal(runs[1].b0,s.b0+8);
+ for(let seed=1;seed<=30;seed++)for(const x of D.dpPlan(a,p,seed,'trap'))assert.ok(x.riff in (x.from<8?D.dpHalf:D.dpRiffs),x.from+' '+x.riff)
+});
 test('the six zones are equal parts of the rig',()=>{
  const n=[0,0,0,0,0,0];for(const h of rig)n[D.dpZone(h)]++;assert.ok(Math.max(...n)<=9&&Math.min(...n)>=4,n+'')
 });
@@ -165,7 +172,7 @@ test('the snare lights the whole rig and it is dark in between',()=>{
 });
 test('never more than three flashes of the rig in one second, however fast the music is',()=>{
  for(const o of [{},{roll:16},{bpm:150,kicks:[[0,.5,1,1.5,2.5,3,3.5]],roll:32},{bpm:175,kicks:[[0,.25,.5,.75,1,1.25,1.5,1.75,2.25,2.5,2.75,3,3.25,3.5,3.75]],roll:16}])for(let seed=1;seed<=10;seed++){
-  const [a,p]=halfSong(16,o);D.dpPlan(a,p,seed,'trap');const flashes=[];let lo=9,hi=0,up=false;
+  const [a,p]=halfSong(16,o);if(seed>5){a.context.bars.forEach((b,i)=>{b.change=i%2?.2:0});a.hits.sync.t=a.hits.sync.t.map(t=>t+(seed-5)*.04)}D.dpPlan(a,p,seed,'trap');const flashes=[];let lo=9,hi=0,up=false;
   for(const plan of p){const c=plan.c;
    for(let t=a.beats[4*c.i];t<a.beats[4*c.end];t+=1/60){
     const l=D.play(a,{c,flow:flowAt(a,t)},rig,t)[1],v=l.reduce((s,q)=>s+q,0)/l.length;assert.ok(v>=0&&v<=1.18);

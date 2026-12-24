@@ -1,0 +1,91 @@
+/* ---------- tempo changes inside one track ----------
+   Mashups and edits can jump or ramp from one tempo to another. The beat tracker assumes one tempo for
+   tracks below seven minutes, so everything after the change would sit on a wrong grid.
+   Passages with a steady tempo get an exact grid of their own. The beats between them are spread
+   evenly from one tempo to the other, and the bars are counted through.
+   Pure functions of the onset envelope. A track with one tempo is left untouched. */
+const tempoConfig={
+ window:16,hop:4,      // seconds
+ range:[.8,1.25],      // tempo of a passage against the main tempo
+ other:1.6,            // how much better a different tempo must fit
+ apart:.025,same:.012, // smallest real change, tolerance inside a passage
+ least:4               // windows in a row that must agree
+};
+// Steady passages: [{from,to,bpm}] in seconds, or null when the tempo does not change.
+function tpParts(on,fps,bpm){
+ const q=tempoConfig,W=Math.round(q.window*fps),H=Math.round(q.hop*fps),N=on.length,wins=[];
+ const top=Math.ceil(fps*60/(bpm*q.range[0])*4)+3;
+ for(let a=0;a+W<=N;a+=H){
+  const r=new Float32Array(top+1),low=Math.floor(fps*60/(bpm*q.range[1]))-1;let e=0;
+  for(let i=a;i<a+W;i++)e+=on[i]*on[i];
+  for(let L=low;L<=top;L++){let s=0;for(let i=a+L;i<a+W;i++)s+=on[i]*on[i-L];r[L]=s/(W-L)}
+  const at=x=>{const i=Math.floor(x);return i+1<=top?r[i]+(r[i+1]-r[i])*(x-i):0},score=b=>{const p=fps*60/b;return at(p)+.5*at(2*p)+.25*at(4*p)};
+  let own=0,best=0,b0=bpm;
+  for(let b=bpm*(1-q.same);b<=bpm*(1+q.same);b+=.1)own=Math.max(own,score(b));
+  for(let b=bpm*q.range[0];b<=bpm*q.range[1];b+=.1){const s=score(b);if(s>best){best=s;b0=b}}
+  const strong=best>.12*e/W;
+  wins.push({a:a/fps,b:(a+W)/fps,bpm:!strong?0:Math.abs(b0/bpm-1)>q.apart&&best>q.other*own?b0:own>.75*best?bpm:0})
+ }
+ const runs=[];
+ for(const w of wins){
+  const r=runs.at(-1);
+  if(w.bpm&&r&&r.open&&Math.abs(w.bpm/r.list[0]-1)<q.same){r.list.push(w.bpm);r.to=w.b}
+  else{if(r)r.open=false;if(w.bpm)runs.push({from:w.a,to:w.b,list:[w.bpm],open:true})}
+ }
+ const parts=[];
+ for(const r of runs.filter(r=>r.list.length>=q.least)){
+  const s=[...r.list].sort((x,y)=>x-y),bpm=s[s.length>>1],p=parts.at(-1);
+  if(p&&Math.abs(bpm/p.bpm-1)<q.apart)p.to=r.to;else parts.push({from:r.from,to:r.to,bpm})
+ }
+ if(parts.length<2)return null;
+ // A window that already hears a little of the neighbour still counts, so passages may overlap.
+ for(let i=1;i<parts.length;i++)if(parts[i].from<parts[i-1].to){const m=(parts[i].from+parts[i-1].to)/2;parts[i-1].to=m-1;parts[i].from=m+1}
+ return parts
+}
+// Exact tempo and phase of one passage.
+function tpFit(on,fps,part){
+ const a=Math.max(0,Math.round(part.from*fps)),z=Math.min(on.length,Math.round(part.to*fps));
+ const comb=(p,ph)=>{let s=0;for(let x=a+ph;x<z-1;x+=p){const i=Math.floor(x);s+=on[i]+(on[i+1]-on[i])*(x-i)}return s};
+ let best=[-1];
+ const look=bpm=>{const p=fps*60/bpm;for(let ph=0;ph<p;ph+=.5){const s=comb(p,ph)*p;if(s>best[0])best=[s,bpm,ph]}};
+ for(let b=part.bpm-1;b<=part.bpm+1;b+=.02)look(b);
+ const whole=Math.round(best[1]);
+ if(Math.abs(best[1]-whole)<.12){const old=best;best=[-1];look(whole);if(best[0]<.97*old[0])best=old}
+ return {bpm:best[1],period:60/best[1],start:(a+best[2])/fps}
+}
+// First beat of the bar in a passage. Two cues with the same weight: the energy changes most from bar to bar
+// when the bars are cut right, and a short pause at the end of a bar leads into the next one.
+function tpDown(beats,level){
+ const e=beats.slice(1).map((t,k)=>level(beats[k],t)),turn=[0,0,0,0],rise=[0,0,0,0];
+ for(let k=4;k<e.length;k++){
+  if(k+3<e.length){let d=0;for(let j=0;j<4;j++)d+=e[k+j]-e[k-4+j];turn[k%4]+=d*d}
+  rise[k%4]+=Math.max(0,e[k]-e[k-1])**2
+ }
+ const share=x=>{const s=x.reduce((p,q)=>p+q,0)||1;return x.map(v=>v/s)},p=share(turn),q=share(rise),all=p.map((v,o)=>v+q[o]);
+ return all.indexOf(Math.max(...all))
+}
+function tpBeats(on,fps,dur,bpm,level){
+ const parts=tpParts(on,fps,bpm);if(!parts)return null;
+ const out=[];let bar=0,first=0; // position in the bar of the next beat
+ parts.forEach((part,i)=>{
+  const f=tpFit(on,fps,part),from=i?part.from:0,to=i===parts.length-1?dur+f.period:part.to,own=[];
+  for(let k=Math.ceil((from-f.start)/f.period-1e-6);f.start+k*f.period<to;k++)own.push(f.start+k*f.period);
+  const down=tpDown(own.filter(t=>t<dur),level);
+  if(out.length){
+   // Beats between two passages: the count brings the bars together, the length changes evenly.
+   const last=out.at(-1),prev=last-out.at(-2),gap=own[0]-last,want=((4-down)%4-bar+4)%4; // beats missing until own[0]
+   let n=Math.max(1,Math.round(gap/((prev+f.period)/2)))-1,best=null;
+   for(let c=Math.max(0,n-3);c<=n+3;c++)if(c%4===want&&(best===null||Math.abs(c-n)<Math.abs(best-n)))best=c;
+   n=best??n;
+   const m=n+1,mean=gap/m,slope=m>1?(f.period-prev)/m:0;
+   for(let k=1;k<=n;k++)out.push(last+k*mean+slope*(k*k-k*m)/2)
+  }
+  if(!i)first=down;
+  out.push(...own);bar=((own.length-down)%4+4)%4
+ });
+ return out.every((t,i)=>!i||t-out[i-1]>.15)?{beats:out,parts,first}:null
+}
+// A drop whose first bar is much weaker than the next ones starts one bar later.
+function tpPickup(lab,level){
+ for(let k=1;k+3<lab.length;k++)if(lab[k]==='drop'&&lab[k-1]!=='drop'&&lab[k+2]==='drop'&&level(k)<.7*Math.min(level(k+1),level(k+2)))lab[k]='build'
+}
