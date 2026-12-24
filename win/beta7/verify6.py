@@ -10,7 +10,7 @@ def compat(p):
  rva=lc.struct.SecurityCookie-o.ImageBase
  s=p.get_section_by_rva(rva)
  return bool(s and s.IMAGE_SCN_MEM_WRITE and rva%8==0 and p.get_qword_at_rva(rva))
-setup=Path('../../Mainstage-Beta-Setup-2.0.0.3-x64.exe').read_bytes()
+setup=Path('../../Mainstage-Beta-Setup-2.0.0.4-x64.exe').read_bytes()
 print("Setup CRC",hex(zlib.crc32(setup[512:-4])),hex(struct.unpack('<I',setup[-4:])[0]))
 assert zlib.crc32(setup[512:-4])==struct.unpack('<I',setup[-4:])[0]
 app=pefile.PE('Inspect6/Mainstage.exe')
@@ -54,7 +54,7 @@ for name in files:
  assert Path(name).read_bytes()==Path('Inspect6',name).read_bytes(),name
  if name.endswith(('.dll','.pyd','.exe')):
   assert pefile.PE(name,fast_load=True).FILE_HEADER.Machine==0x8664,name
-for tag in [b'setupBlind()',b'musicalContext(a)',b'function buildDirection',b'function liPlan',b'function liPose',b'function directMotor',b'function dressStage',b'function liRunBeat',b'function tryVideo',b'fastStart: false',b'id="takeCode"',b'ms-beta2-analysis',b'Analysebericht nutzen',b'function applyGrid']:assert tag in code
+for tag in [b'setupBlind()',b'musicalContext(a)',b'function buildDirection',b'function liPlan',b'function liPose',b'function directMotor',b'function dressStage',b'function liRunBeat',b'function buSchedule',b'id="leadBox"',b'function tryVideo',b'fastStart: false',b'id="takeCode"',b'ms-beta2-analysis',b'Analysebericht nutzen',b'function applyGrid']:assert tag in code
 script=Path('setup.nsi').read_text()
 for name in files:assert 'Delete "$INSTDIR\\'+name.replace('/','\\')+'"' in script
 assert 'RMDir /r' not in script and 'MainstageDesktop' not in script and 'Mainstage.lnk' not in script
