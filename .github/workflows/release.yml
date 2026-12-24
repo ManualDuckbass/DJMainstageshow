@@ -1,0 +1,131 @@
+name: Release
+
+# Ablauf: prüfen -> Freigabe (Environment "release") -> Installer bauen -> veröffentlichen
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Version und Freigabeschutz prüfen
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # GitHub legt eine fehlende Environment ohne Schutz an. Dann liefe der Build ohne Freigabe.
+      - name: Freigabeschutz prüfen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh api "repos/$GITHUB_REPOSITORY/environments/release" \
+            --jq '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?] | length') || n=0
+          if ! [ "$n" -gt 0 ] 2>/dev/null; then
+            echo "::error::Environment 'release' hat keine Required reviewers. Einrichten unter Settings > Environments (siehe README)."
+            exit 1
+          fi
+
+      - name: Version prüfen
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -nE 's/.*"FileVersion", "([0-9.]+)\\0".*/\1/p' win/beta7/main.rc)
+          [ -n "$version" ] || { echo "::error::Keine FileVersion in win/beta7/main.rc gefunden."; exit 1; }
+          tag="v$version"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            if [ "$GITHUB_REF_NAME" != "$tag" ]; then
+              echo "::error::Tag $GITHUB_REF_NAME passt nicht zur Version $version in main.rc."
+              exit 1
+            fi
+          elif [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Releases nur von main oder einem Versions-Tag starten."
+            exit 1
+          elif [ -n "$(git ls-remote --tags origin "refs/tags/$tag")" ]; then
+            echo "::error::Tag $tag existiert bereits. Bitte zuerst die Version erhöhen."
+            exit 1
+          fi
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release $tag existiert bereits. Bitte zuerst die Version erhöhen."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Version **$version** aus \`$GITHUB_SHA\` wartet auf Freigabe." >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Windows-Installer bauen
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: read
+    env:
+      INSTALLER: Mainstage-Beta-Setup-${{ needs.check.outputs.version }}-x64.exe
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Build-Werkzeuge installieren
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            g++-mingw-w64-x86-64-posix binutils-mingw-w64-x86-64 nsis p7zip-full
+          python -m pip install pefile==2024.8.26
+
+      - name: Installer bauen und prüfen
+        run: bash win/beta7/package.sh
+
+      - name: Prüfsumme erzeugen
+        run: sha256sum "$INSTALLER" | tee "$INSTALLER.sha256"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer
+          path: |
+            ${{ env.INSTALLER }}
+            ${{ env.INSTALLER }}.sha256
+          if-no-files-found: error
+
+  publish:
+    name: GitHub-Release veröffentlichen
+    needs: [check, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installer
+          path: dist
+
+      - name: Release anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          (cd dist && sha256sum -c ./*.sha256)
+          gh release create "v$VERSION" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Mainstage Beta $VERSION" \
+            --generate-notes \
+            --prerelease
