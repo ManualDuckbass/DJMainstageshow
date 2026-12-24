@@ -41,6 +41,18 @@ const buildConfig={
   raster:[[.5,1],[.75,2],[.875,4],[1,8]], // 8 bars: 1-4 = 1/4, 5-6 = 1/8, 7 = 1/16, 8 = 1/32
   maxBars:16,minBars:2
  },
+ // Closed hats carry many build-ups. Same detector, only the band is higher
+ hats:{low:6000,high:8800},
+ // Flowing build-up (default). Every pulse sits on a real slot of the music. The hits in
+ // between fade in one note value after the other, so the light never changes gear.
+ flow:{
+  grid:4,                 // fastest value without an audible roll (slots per beat)
+  least:2,hold:.25,       // slowest top value, share of beats a rate needs to count as the top
+  span:.86,overlap:1.25,  // share of the build-up used for the fade, overlap of two values
+  first:.35,fade:8,       // an accelerating roll: weight of the first new hit, beats to full
+  restMin:2,restMax:16,   // stop of the rhythm right before the drop (beats)
+  restDrop:.6,restRate:.5 // brightness and note rate after the stop, share of before
+ },
  // Pulse width: share of the interval with a ceiling per note value
  pulse:{duty:.35,ceiling:{1:.120,2:.070,4:.035,8:.020},frames:2.2},
  // Drop cue. `lead` is the user's light offset in ms, the kick itself confirms the cue.
@@ -107,14 +119,14 @@ function buLockBeats(beats,kicks,keep=false){
 
 /* Fast onsets: energy of 150 Hz to 3 kHz in 5.8 ms steps against a sliding median.
    No large FFT window, so 1/32 rolls (52 to 62 ms) stay separate. */
-function buOnsets(chs,sr){
+function buOnsets(chs,sr,band=buildConfig.onset){
  const q=buildConfig.onset,hop=Math.max(32,Math.round(q.hop*sr/22050)),dt=hop/sr,N=Math.floor(chs[0].length/hop),e=new Float32Array(N);
  const biquad=(type,f)=>{ // Butterworth, 12 dB per octave
   const w=2*Math.PI*f/sr,c=Math.cos(w),al=Math.sin(w)/Math.SQRT2,a0=1+al,s=type==='hp'?1:-1;
   const b0=(1+s*c)/2/a0,b1=-s*(1+s*c)/a0,a1=-2*c/a0,a2=(1-al)/a0;let x1=0,x2=0,y1=0,y2=0;
   return x=>{const y=b0*x+b1*x1+b0*x2-a1*y1-a2*y2;x2=x1;x1=x;y2=y1;y1=y;return y}
  };
- const hp=biquad('hp',q.low),lp=biquad('lp',Math.min(q.high,sr*.4)),L=chs[0],R=chs[1]||L;
+ const hp=biquad('hp',Math.min(band.low,sr*.3)),lp=biquad('lp',Math.min(band.high,sr*.4)),L=chs[0],R=chs[1]||L;
  for(let f=0;f<N;f++){let s=0;for(let j=f*hop;j<(f+1)*hop;j++){const y=lp(hp((L[j]+R[j])*.5));s+=y*y}e[f]=Math.sqrt(s/hop)}
  const some=[];for(let i=0;i<N;i+=7)some.push(e[i]);some.sort((a,b)=>a-b);
  const floor=Math.max(1e-6,.03*(some[Math.floor(some.length*.95)]||0)),flux=new Float32Array(N);
@@ -217,7 +229,7 @@ function buHeard(ts,beats,b){
 /* One light pulse per roll hit. Heard hits are placed on the locked grid. Where the
    track does not speed up measurably, the standard grid carries the build-up.
    from, to = beat indexes, dark = time of the blackout. */
-function buSchedule(beats,ts,from,to,dark){
+function buSchedule(beats,ts,from,to,dark,cap=8){
  const q=buildConfig.roll,n=to-from,subs=[];
  for(let b=from;b<to;b++)subs.push(buHeard(ts,beats,b));
  const oct=(l,r)=>{const x=subs.slice(l,r).filter(Boolean);return x.length?x.reduce((s,v)=>s+Math.log2(v),0)/x.length:null};
@@ -231,7 +243,7 @@ function buSchedule(beats,ts,from,to,dark){
   const gap=heard&&!own?buRollGap(ts,t+p):0,free=gap&&inside.length>=3&&gap<.6*p;
   if(free)for(const x of inside)pulses.push({time:x,gap,sub:q.subs.reduce((a,s)=>Math.abs(Math.log2(s*gap/p))<Math.abs(Math.log2(a*gap/p))?s:a),slot:pulses.length,source:'delta'});
   else{
-   const sub=own&&own>=known?own:known?slow?known:Math.max(known,buRaster(k/n)):buRaster(k/n);
+   const sub=Math.min(cap,own&&own>=known?own:known?slow?known:Math.max(known,buRaster(k/n)):buRaster(k/n));
    for(let s=0;s<sub;s++)pulses.push({time:t+s*p/sub,gap:p/sub,sub,slot:s,source:own===sub?'heard':'grid'})
   }
  }
@@ -239,6 +251,67 @@ function buSchedule(beats,ts,from,to,dark){
  for(const x of out)x.len=buWidth(x.gap,x.sub);
  return {pulses:out,heard,subs}
 }
+/* The rhythm stops before the drop (vocal line, riser tail). Returns the beat of the stop or -1.
+   A loud riser also hides hits, but then it stays bright. */
+function buRest(a,from,to){
+ const q=buildConfig.flow;if(!a.tone)return -1;
+ const start=Math.max(0,from-8),n=to-start,bright=[],busy=[];
+ for(let b=start;b<to;b++){
+  const l=Math.max(0,Math.floor(a.beats[b]*a.tone.fps)),r=Math.min(a.tone.bright.length,Math.max(l+1,Math.floor(a.beats[b+1]*a.tone.fps)));
+  let s=0;for(let i=l;i<r;i++)s+=a.tone.bright[i];bright.push(s/Math.max(1,r-l));
+  busy.push(Math.max(buHeard(a.roll.t,a.beats,b),a.hats?buHeard(a.hats.t,a.beats,b):0))
+ }
+ const mean=(x,l,r)=>{let s=0;for(let i=l;i<r;i++)s+=x[i];return s/Math.max(1,r-l)};
+ for(let c=Math.max(8,n-q.restMax);c<=n-q.restMin;c++){
+  const was=mean(bright,c-8,c),rate=mean(busy,c-8,c);
+  if(rate>=1.5&&bright[c]<q.restDrop*was&&mean(bright,c,n)<q.restDrop*was&&mean(busy,c,n)<q.restRate*rate)return start+c
+ }
+ return -1
+}
+const buSmooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+const buTable=(o,r)=>{const i=Math.max(0,Math.min(2,Math.floor(r))),f=Math.min(1,r-i),v=[1,2,4,8].map(k=>o[k]);return v[i]+(v[i+1]-v[i])*f};
+/* Flowing version. Each pulse has a weight w (0..1), the build-up has one continuous
+   rate r: 0 = 1/4, 1 = 1/8, 2 = 1/16, 3 = 1/32. Patterns, width and strobe follow r. */
+function buFlow(beats,ts,hats,from,to,dark){
+ const q=buildConfig.flow,n=to-from,rates=[];
+ for(let b=from;b<to;b++)rates.push(Math.max(buHeard(ts,beats,b),hats?buHeard(hats,beats,b):0));
+ const own=[];for(let b=from;b<to;b++)own.push(buHeard(ts,beats,b));
+ const base=buSchedule(beats,ts,from,to,dark,Math.max(q.least,...own)),depth=x=>{let l=Math.log2(x.sub),s=x.slot;if(!s)return 0;while(s%2===0){s/=2;l--}return l};
+ let pulses=[],starts=[0],fades=[n],top=1;
+ if(base.heard){ // the roll itself gets faster: play its hits, soften every change
+  pulses=base.pulses.map(x=>({...x,level:x.source==='delta'?0:depth(x)}));
+  for(const x of base.pulses)top=Math.max(top,x.sub);
+  for(let l=1;l<=Math.log2(top);l++)starts[l]=buBeat(beats,(base.pulses.find(x=>x.sub>=2**l)).time,from)-from;
+  for(let l=1;l<starts.length;l++)fades[l]=Math.max(1,Math.min(q.fade,(starts[l+1]??n)-starts[l]))
+ }else{
+  // Steady rhythm or none: the light opens it up step by step until every hit is played.
+  for(const s of [8,4,2])if(rates.filter(x=>x>=s).length>=Math.max(4,q.hold*n)){top=s;break}
+  const heard=top>1;top=heard||rates.filter(Boolean).length>=.5*n?Math.max(q.least,top):q.grid;
+  const L=Math.log2(top),room=q.span*n/L;
+  for(let l=1;l<=L;l++){
+   const first=heard?rates.findIndex(x=>x>=2**l):0;
+   starts[l]=Math.max((l-1)*room+.03*n,first<0?0:first);fades[l]=Math.max(1,Math.min(room*q.overlap,.97*n-starts[l]))
+  }
+  for(let b=from;b<to;b++)for(let s=0;s<top;s++){
+   const p=beats[b+1]-beats[b],x={time:beats[b]+s*p/top,gap:p/top,sub:top,slot:s,source:rates[b-from]>=top?'heard':'grid'};
+   pulses.push({...x,level:depth(x)})
+  }
+ }
+ const rate=x=>{let r=0;for(let l=1;l<starts.length;l++)r+=base.heard?buSmooth((x-starts[l])/fades[l]+.5):buSmooth((x-starts[l])/fades[l]);return r};
+ const out=[];
+ for(const x of pulses){
+  if(x.time>=dark-.004)continue;
+  const b=buBeat(beats,x.time,from),p=beats[Math.floor(b)+1]-beats[Math.floor(b)],k=b-from,l=x.level,f=l?buSmooth((k-starts[l])/fades[l]):1;
+  const w=l?base.heard?q.first+(1-q.first)*f:f:1,r=rate(k);if(w<.02)continue;
+  const wide=Math.min(buildConfig.pulse.duty*p/2**r,2**buTable(Object.fromEntries([1,2,4,8].map(i=>[i,Math.log2(buildConfig.pulse.ceiling[i])])),r));
+  out.push({...x,w,r,pos:b,len:Math.min(wide,.7*x.gap)})
+ }
+ // A faint hit that is left out makes room for the one before it.
+ for(let i=0;i<out.length;i++)out[i].gap=(out[i+1]?.time??dark)-out[i].time;
+ return {pulses:out,heard:base.heard,subs:rates,top,flow:true}
+}
+// Position in beats, fraction included
+function buBeat(beats,t,from=0){let b=from;while(b+2<beats.length&&beats[b+1]<=t+1e-5)b++;const f=(t-beats[b])/(beats[b+1]-beats[b]);return b+(f<1e-4?0:f)}
 function buWidth(gap,sub){const q=buildConfig.pulse;return Math.min(q.duty*gap,q.ceiling[sub]??q.ceiling[8])}
 /* Is a pulse lit in the frame at t? A frame (screen, video or DMX) cannot be split:
    every hit gets at least one frame and at least one dark frame follows.
@@ -249,7 +322,7 @@ function buLit(x,t,frame=0){
  return t>=x.time-1e-6&&t<x.time+hold
 }
 /* Build-up in front of drop d: length, blackout and pulses. at = confirmed kick of the drop. */
-function buPlan(a,d,at,before,floor,g){
+function buPlan(a,d,at,before,floor,g,style='flow'){
  if(!a.roll?.t.length)return null;
  const q=buildConfig.roll,to=4*d.bar;let bars=0;
  if(before.lab==='build')bars=d.bar-before.b0;
@@ -266,7 +339,10 @@ function buPlan(a,d,at,before,floor,g){
  const last=a.roll.t[buFirst(a.roll.t,hit-.09)-1]??0,quiet=hit-last;
  let dark=a.beats[to-beats];
  if(quiet>1.2*p&&quiet<2.4*p)dark=Math.min(dark,Math.max(a.beats[to-2],last+.25*p));
- return {bars,from:a.beats[to-4*bars],dark,at:hit,predicted,confirmed,set,...buSchedule(a.beats,a.roll.t,to-4*bars,to,dark)}
+ const from=to-4*bars,plan={bars,from:a.beats[from],dark,at:hit,predicted,confirmed,set};
+ if(style==='steps')return {...plan,...buSchedule(a.beats,a.roll.t,from,to,dark)};
+ const stop=buRest(a,from,to),rest=stop>from+3?a.beats[stop]:null;
+ return {...plan,rest,...buFlow(a.beats,a.roll.t,a.hats?.t,from,rest===null?to:stop,rest??dark)}
 }
 
 // Light offset of this screen or projector in seconds. Positive = light first.
@@ -276,4 +352,10 @@ function bindLead(){
  const box=$('leadBox').querySelector('input'),limit=buildConfig.drop.leadMax,set=v=>{lightLead=clamp(Math.round(+v||0),-limit,limit);box.value=lightLead};
  set(readLocal('ms-light-lead',buildConfig.drop.lead));
  box.onchange=()=>{set(box.value);writeLocal('ms-light-lead',lightLead);toast(lightLead?'Licht '+Math.abs(lightLead)+' ms '+(lightLead>0?'früher':'später'):'Licht ohne Versatz')}
+}
+// Flowing or stepped build-up. A setting of the person, not of the track.
+let buildStyle='flow';
+function bindBuild(){
+ const box=$('buildStyle');buildStyle=readLocal('ms-buildup','flow')==='steps'?'steps':'flow';box.value=buildStyle;
+ box.onchange=()=>{buildStyle=box.value;writeLocal('ms-buildup',buildStyle);if(A&&!isIdle)mapBridges(A);toast(buildStyle==='flow'?'Aufbau wird fließend schneller':'Aufbau wechselt in festen Stufen')}
 }

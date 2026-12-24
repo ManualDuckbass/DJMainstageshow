@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('fs'),path=require('path'),vm=require('vm');
 const env=vm.createContext({console,Float32Array,Float64Array,Uint8Array});
 vm.runInContext(fs.readFileSync(path.join(__dirname,'..','buildup.js'),'utf8')+
- ';globalThis.B={buildConfig,buLockBeats,buOnsets,buTone,buStates,buSchedule,buRaster,buWidth,buLit,buPlan,buRollGap,buTrackPhases}',env);
+ ';globalThis.B={buildConfig,buLockBeats,buOnsets,buTone,buStates,buSchedule,buFlow,buRest,buRaster,buWidth,buLit,buPlan,buRollGap,buTrackPhases}',env);
 const {B}=env,SR=22050,BPM=130,P=60/BPM;
 const near=(a,b,tol,msg)=>assert.ok(Math.abs(a-b)<=tol,`${msg||''} ${a} statt ${b}`);
 const random=seed=>()=>(seed=seed*16807%2147483647)/2147483647;
@@ -105,4 +105,28 @@ test('drop cue: blackout one or two beats ahead, drop on the confirmed kick',()=
   assert.equal(p.bars,8);near(p.dark,S.beats[80-beats],1e-9);assert.equal(p.at,at);assert.equal(p.confirmed,true);assert.ok(p.pulses.every(x=>x.time<p.dark))
  }
  assert.equal(B.buPlan(a,{bar:20},S.beats[80],{lab:'break',b0:8},0,'edm').bars,8,'ohne Markierung erkannt')
+});
+
+// ---------- flowing build-up ----------
+const slots=(from,to,sub,skip=()=>false)=>{const o=[];for(let b=from;b<to;b++)for(let s=0;s<sub;s++)if(!skip(b))o.push((b+s/sub)*P);return Float64Array.from(o)};
+const smooth=r=>{for(let i=1;i<r.pulses.length;i++){const a=r.pulses[i-1],b=r.pulses[i];assert.ok(b.r>=a.r-1e-9,'Rate fällt');assert.ok(b.r-a.r<.3*Math.max(.25,b.pos-a.pos)+.02,'Sprung '+a.r+' > '+b.r+' bei '+b.pos)}};
+test('flow: a steady 1/16 hat opens up without a jump and never gets faster than the music',()=>{
+ const beats=Float64Array.from({length:140},(_,i)=>i*P),hats=slots(32,88,4),r=B.buFlow(beats,new Float64Array(0),hats,32,88,88*P);
+ assert.equal(r.top,4);smooth(r);
+ for(const x of r.pulses)assert.ok(hats.some(t=>Math.abs(t-x.time)<1e-6));
+ assert.ok(r.pulses[0].r<.05&&r.pulses.at(-1).r>1.9);
+ for(const level of [1,2]){const w=r.pulses.filter(x=>x.level===level).map(x=>x.w);assert.ok(w[0]<.15&&w.at(-1)>.95);for(let i=1;i<w.length;i++)assert.ok(w[i]>=w[i-1]-1e-9&&w[i]-w[i-1]<.2)}
+ for(let i=1;i<r.pulses.length;i++)assert.ok(r.pulses[i].time>=r.pulses[i-1].time+r.pulses[i-1].len+.015)
+});
+test('flow: nothing audible ends at 1/16, a real roll keeps every hit',()=>{
+ const none=B.buFlow(S.beats,new Float64Array(0),null,48,80,S.beats[79]);assert.equal(none.top,4);smooth(none);
+ const r=B.buFlow(S.beats,on.t,null,48,80,S.beats[79]),old=built();
+ assert.equal(r.heard,true);assert.equal(r.top,8);assert.equal(r.pulses.length,old.pulses.length);
+ assert.ok(r.pulses.every(x=>x.w>=.3&&x.w<=1));
+ for(let i=1;i<r.pulses.length;i++)assert.ok(r.pulses[i].r-r.pulses[i-1].r<.2)
+});
+test('stop before the drop is found, a loud riser is none',()=>{
+ const beats=Float64Array.from({length:100},(_,i)=>i*P),fps=10,mk=f=>Float32Array.from({length:Math.ceil(100*P*fps)},(_,i)=>f(i/fps/P));
+ const a=f=>({beats,roll:{t:new Float64Array(0)},hats:{t:slots(16,72,4)},tone:{fps,bright:mk(f)}});
+ assert.equal(B.buRest(a(b=>b<72?1:.35),16,80),72);assert.equal(B.buRest(a(b=>b<72?1:1.2),16,80),-1);assert.equal(B.buRest(a(()=>1),16,72),-1)
 });
