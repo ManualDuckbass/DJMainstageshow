@@ -121,7 +121,7 @@ function dpListen(a,s,hero){
  // First beat of a real fill: more kicks than usual in the second half of the bar.
  const fills=grid.map(g=>{for(const k of [2,3])if(g[k]>usual[k]&&g[k]>1)return k;return -1});
  // Stages: 0 small, 1 heads, 2 with lasers, 3 everything. Lasers and white are held back until the music asks.
- const stage=[],cap=drop?(hero?3:2):1;let now=drop?1:0,spent=0;
+ const stage=[],cap=drop?(hero?3:2):1;let now=drop?cap:0,spent=0; // a drop hits with everything, then the hand pulls back
  for(let i=0;i<n;i++){
   if(i&&(i%4===0||news[i])){
    const want=Math.min(cap,drop?(lift[i]>C.stages[1]?3:lift[i]>C.stages[0]?2:1):(lift[i]>.45?1:0)),up=news[i]&&news[i]!=='es wird dünner';
@@ -166,7 +166,7 @@ function dpPlan(a,plans,seed,genre,variations){
     return (first?x.open*(plan.hero&&x.calm?.35:1):last?x.end:1)*(before===null?1:before?(x.calm?.15:1.3):(x.calm?1.5:.8))*
      (m.kickShare<.5&&!x.calm?.5:1)*(x.calm?1.25-.5*heat:1)*(ear.stage[into]>1&&!first&&(x.calm||x.all)?.12:1)
    });
-   const fig=keep==='fig'?pic.fig:pick('fig',dpFigures,id=>(riff==='laser'&&['sun','tent'].includes(id)?1.4:1)*(id===pic?.fig?0:1));
+   const fig=keep==='fig'?pic.fig:pick('fig',dpFigures,id=>(riff==='laser'&&['sun','tent'].includes(id)?1.4:1)*(id===pic?.fig?0:own.some(p=>p.fig===id)?.05:1));
    // The open and the return of a long drop share their figure, so the song keeps a face.
    const home=!keep&&last&&own.length>1&&rng()<.55?own[0].fig:null;
    const move=liPick(rng,Object.entries(dropConfig.moves[genre]||dropConfig.moves.edm).map(([k,w])=>[k,w*(k==='glide'?(drop?1:2)*(dpRiffs[riff].calm?1.6:1):1)]));
@@ -182,7 +182,7 @@ function dpPlan(a,plans,seed,genre,variations){
   const st=ear.stage[into],was=into?ear.stage[into-1]:st;
   const riff=dpRiffs[pic.riff];
   d.sysWhy=(pic.from===into?'Neues Bild: ':'Bild bleibt: ')+dpFigures[pic.fig].name+', '+riff.name+'.'+(ear.news[into]?' Gehört: '+ear.news[into]+'.':'')+
-   (!drop?(st>was?' Eine Gruppe mehr.':' Laser bleiben für den Drop.'):riff.all||riff.solo?'':st<2?' Laser bleiben in Reserve.':was<2?' Jetzt kommen die Laser dazu.':st>was?' Volles Rig.':'')+
+   (!drop?(st>was?' Eine Gruppe mehr.':' Laser bleiben für den Drop.'):riff.all||riff.solo?'':first?' Erster Schlag mit vollem Rig.':st<2?' Laser gehen in Reserve.':was<2?' Die Laser kommen zurück.':st>was?' Volles Rig.':'')+
    (ear.fills.slice(into,into+c.end-c.i).some(x=>x>=0)?' Der Kick-Fill läuft über das Rig.':'')
  }
  return pictures
@@ -265,7 +265,7 @@ function dpFrame(dir,t){
  const flash=bar&&e.news[bar]&&e.news[bar]!=='es wird dünner'?(t-A.beats[4*(sys.s.b0+bar)]-sys.late)/(dropConfig.flash*A.period):-1;
  // The first bars of a drop are played with the master fully up, then it is ridden.
  const push=sys.drop?1-ease(clamp((bar+part/4-2)/3)):0;
- return {sys,dev:d.dev,b,f,stage:e.stage[bar],fill:heardFill?'music':close?sys.end:'',part:part-2,
+ return {sys,dev:d.dev,b,f,push,stage:e.stage[bar],fill:heardFill?'music':close?sys.end:'',part:part-2,
   flash:flash>=0&&flash<1?(1-flash)**2:0,ride:(sys.drop?1:dropConfig.groove)*(1+.2*push-dropConfig.ride+dropConfig.ride*Math.max(push,.35*lift+.65*e.stage[bar]/(sys.drop?3:1)))}
 }
 function dpLevel(h,d,x){
@@ -277,9 +277,10 @@ function dpLevel(h,d,x){
   if(riff.all){level=f.kick*(h.type==='outer'?.7:1);colour=h.type==='back'||h.type==='outer'?0:1}
   else [level,colour]=riff.lamps(h.type,z,f,s);
   if(!riff.calm)level=Math.max(level,dropConfig.rest);
-  if(stage>2&&!riff.solo)level=Math.max(level,.3*f.kick);
+  // Impact: the whole rig carries the kick of the first bars, later only as much as the stage allows.
+  if(!riff.solo&&!riff.calm)level=Math.max(level,f.kick*Math.max(.75*x.push,stage>2?.5:stage>1?.35:sys.drop?.2:0));
   // Not every group is needed all the time.
-  if(!riff.solo&&(stage<2&&h.type===sys.rest||stage<1&&h.type==='outer'))level*=sys.drop?.22:.5;
+  if(!riff.solo&&(stage<2&&h.type===sys.rest||stage<1&&h.type==='outer'))level*=.5;
   level*=dropConfig.beat[f.n%4]*f.v;
   if(colour===1&&sys.mono&&stage<(sys.drop?2:1))colour=0
  }

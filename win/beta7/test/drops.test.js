@@ -40,9 +40,9 @@ test('without news one thing changes at a time, solo pictures stay short',()=>{
 });
 test('new highs bring a new picture and release the lasers',()=>{
  for(let seed=1;seed<=40;seed++){
-  const [pics]=plan([16],seed,'techno',{hi:i=>i<12?.1:.35}),ear=pics[0].ear;
-  assert.deepEqual([...ear.stage.slice(0,4)],[1,1,1,1]);assert.ok(ear.stage[4]>=2);assert.equal(ear.news[4],'neue Höhen');
-  assert.ok(pics.some(p=>p.from===4))
+  const [pics]=plan([16],seed,'techno',{hi:i=>i<16?.1:.35}),ear=pics[0].ear;
+  assert.equal(ear.stage[0],2);assert.deepEqual([...ear.stage.slice(4,8)],[1,1,1,1]);assert.equal(ear.stage[8],2);assert.equal(ear.news[8],'neue Höhen');
+  assert.ok(pics.some(p=>p.from===8))
  }
 });
 test('fills come from the drummer, steady music has none',()=>{
