@@ -1,0 +1,24 @@
+MAINSTAGE IN UNREAL ENGINE 5.9
+==============================
+
+1. Diesen Ordner an einen kurzen Pfad entpacken, zum Beispiel C:\MainstageUE
+2. MainstageUE.uproject doppelklicken.
+   Beim ersten Start rechnet Unreal lange an den Shadern. Das ist normal.
+3. Die Buehne baut sich beim ersten Oeffnen von selbst.
+   Danach oeffnet sich der Sequencer. Leertaste = abspielen.
+4. Oben im Menue gibt es "Mainstage":
+     Buehne neu bauen
+     Show oeffnen
+     Film rendern: Vorschau (1080p)
+     Film rendern: beste Qualitaet (4K)
+   Filme landen in Saved\MovieRenders.
+
+Zu dunkel, zu hell, zu viel Nebel?
+   Content\Python\mainstage_config.py mit dem Editor oeffnen, Zahl aendern, "Buehne neu bauen".
+
+Etwas fehlt oder ist schwarz?
+   Saved\Mainstage\build.log zeigt, welcher Schritt nicht geklappt hat.
+
+Mit Claude weiterarbeiten
+   Unreal offen lassen, Claude Code auf diesem PC in diesem Ordner starten und schreiben:
+   "Lies CLAUDE.md, pruefe die Verbindung zu Unreal und behebe die Fehler aus dem Bau-Protokoll."
