@@ -232,7 +232,7 @@ function directionPanel(c){
  $('dirChange').hidden=!d;
  $('dirChange').disabled=!d||!!c.program.scene||!!c.edited.move||!!c.edited.section;
  $('dirText').textContent=!d?(project.director===false?'Bisherige Regie aktiv.':'Der Stil Original nutzt die bisherige Regie.'):
- c.program.scene?'Eigene Szene hat Vorrang.':d.why+(Object.keys(c.edited).length?' Manuelle Werte bleiben erhalten.':'');
+ c.program.scene?'Eigene Szene hat Vorrang.':(dropStyle==='system'&&d.sysWhy||d.why)+(Object.keys(c.edited).length?' Manuelle Werte bleiben erhalten.':'');
  $('dirShape').textContent=d?liFamilies[d.look.fam].name:'';
  $('takeName').textContent='Fassung '+((project.take|0)+1);
  $('takeBack').disabled=!(project.take>0);

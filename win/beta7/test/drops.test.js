@@ -3,18 +3,20 @@ const dir=path.join(__dirname,'..');
 const env=vm.createContext({console,lowerHit:(a,t)=>{let l=0,r=a.length;while(l<r){const m=l+r>>1;if(a[m]<t)l=m+1;else r=m}return l}});
 vm.runInContext('const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),lerp=(a,b,t)=>a+(b-a)*t,ease=x=>x*x*(3-2*x),TAU=Math.PI*2;'+
  ['engine.js','drops.js'].map(f=>fs.readFileSync(path.join(dir,f),'utf8')).join('\n')+
- ';globalThis.D={dpPlan,dpFigures,dpRiffs,dpLasers,dpPoses,dpStep,dpHits,dpInstruments,dropConfig,dpLaserRay}',env);
+ ';globalThis.D={dpPlan,dpFigures,dpRiffs,dpLasers,dpPoses,dpStep,dpHits,dpInstruments,dropConfig,dpLaserRay,dpListen,dpPose,dpWay}',env);
 const {D}=env;
 // drops: list of lengths in bars. claps / offs switch the instruments on.
-function song(drops,{period=60/130,claps=true,offs=true}={}){
+function song(drops,{period=60/130,claps=true,offs=true,lab='drop',hi=()=>.3,extra=[]}={}){
  const beats=[],kick=[],snare=[],hats=[],plans=[];let bar=0,idx=0;
  for(const n of drops){
-  bar+=8;const s={lab:'drop',b0:bar,b1:bar+n};
-  for(let k=0;k<n;k+=4)plans.push({role:'drop',part:0,hero:false,mood:{heat:.7},c:{i:bar+k,end:bar+k+4,s,idx:idx++,mark:String(bar+k),direction:{why:''}}});
+  bar+=8;const s={lab,b0:bar,b1:bar+n};
+  for(let k=0;k<n;k+=4)plans.push({role:lab,part:0,hero:false,mood:{heat:.7},c:{i:bar+k,end:bar+k+4,s,idx:idx++,mark:String(bar+k),direction:{why:''}}});
   bar+=n
  }
  for(let b=0;b<4*bar+8;b++){beats.push(b*period);kick.push(b*period);if(claps&&b%2)snare.push(b*period+.01);if(offs)hats.push((b+.5)*period)}
- return [{beats,period,hits:{sync:{t:kick},snare:{t:snare}},hats:{t:hats}},plans]
+ for(const b of extra)kick.push(b*period);kick.sort((x,y)=>x-y);
+ const bars=[];for(let i=0;i<=bar;i++){const x=hi(i),y=i?hi(i-1):x;bars.push({hi:x,mid:.4,lo:.5,tension:.5,change:Math.abs(x-y)})}
+ return [{beats,period,context:{bars},hits:{sync:{t:kick},snare:{t:snare}},hats:{t:hats}},plans]
 }
 const plan=(drops,seed=5,genre='techno',o)=>{const [a,p]=song(drops,o);return [D.dpPlan(a,p,seed,genre),a,p]};
 
@@ -27,10 +29,38 @@ test('drops of one song open with different figures and riffs',()=>{
   assert.ok(same<=1,genre+' '+seed+' '+first.map(p=>p.fig+'/'+p.riff))
  }
 });
-test('the picture changes every eight bars and is never the same twice in a row',()=>{
- for(let seed=1;seed<=60;seed++){
-  const [pics]=plan([32],seed);assert.deepEqual([...pics.map(p=>p.from)],[0,8,16,24]);
-  for(let i=1;i<4;i++){assert.notEqual(pics[i].fig,pics[i-1].fig);assert.notEqual(pics[i].riff,pics[i-1].riff)}
+test('without news one thing changes at a time, solo pictures stay short',()=>{
+ for(let seed=1;seed<=80;seed++){
+  const [pics]=plan([32],seed);assert.ok(pics.length>=4);
+  for(let i=1;i<pics.length;i++){
+   const p=pics[i],q=pics[i-1],solo=D.dpRiffs[q.riff].solo;
+   assert.ok(p.fig!==q.fig||p.riff!==q.riff);assert.equal(p.from-q.from,solo?4:8);if(solo)assert.notEqual(p.riff,q.riff)
+  }
+ }
+});
+test('new highs bring a new picture and release the lasers',()=>{
+ for(let seed=1;seed<=40;seed++){
+  const [pics]=plan([16],seed,'techno',{hi:i=>i<12?.1:.35}),ear=pics[0].ear;
+  assert.deepEqual([...ear.stage.slice(0,4)],[1,1,1,1]);assert.ok(ear.stage[4]>=2);assert.equal(ear.news[4],'neue Höhen');
+  assert.ok(pics.some(p=>p.from===4))
+ }
+});
+test('fills come from the drummer, steady music has none',()=>{
+ const [[a]]=plan([16]);assert.ok(a.ear.fills.every(x=>x<0));
+ const b=4*(8+7)+3,[[p]]=plan([16],5,'techno',{extra:[b+.5]});
+ assert.equal(p.ear.fills[7],3);assert.equal(p.ear.fills.filter(x=>x>=0).length,1)
+});
+test('grooves keep one picture for sixteen bars and never use everything',()=>{
+ for(let seed=1;seed<=40;seed++){
+  const [pics]=plan([16],seed,'edm',{lab:'groove'});assert.equal(pics.length,1);assert.ok(pics[0].ear.stage.every(x=>x<2));
+  assert.ok(!['stab','laser','beams'].includes(pics[0].riff))
+ }
+});
+test('gliding figures move without jumps',()=>{
+ for(const fig in D.dpFigures)for(const h of heads){
+  const sys={fig,move:'glide',pace:8,flip:1,offset:1,early:.5};let last=D.dpPose({...h,i:3},sys,0,0);
+  const own={...h,i:3};last=D.dpPose(own,sys,0,0);
+  for(let b=.02;b<40;b+=.02){const q=D.dpPose(own,sys,b,0);assert.ok(Math.abs(q[0]-last[0])<.09&&Math.abs(q[1]-last[1])<.06,fig+' '+h.type+' '+(q[0]-last[0])+' '+b);last=q}
  }
 });
 test('all figures and riffs are used and no riff dominates',()=>{
