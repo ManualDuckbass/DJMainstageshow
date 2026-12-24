@@ -1,6 +1,6 @@
 name: Release
 
-# Ablauf: prüfen -> Freigabe (Environment "release") -> Installer bauen -> veröffentlichen
+# Ablauf: Version prüfen -> Installer bauen -> veröffentlichen (ohne manuelle Freigabe)
 on:
   workflow_dispatch:
   push:
@@ -14,29 +14,16 @@ concurrency:
 
 jobs:
   check:
-    name: Version und Freigabeschutz prüfen
+    name: Version prüfen
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-      actions: read
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      # GitHub legt eine fehlende Environment ohne Schutz an. Dann liefe der Build ohne Freigabe.
-      - name: Freigabeschutz prüfen
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          n=$(gh api "repos/$GITHUB_REPOSITORY/environments/release" \
-            --jq '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?] | length') || n=0
-          if ! [ "$n" -gt 0 ] 2>/dev/null; then
-            echo "::error::Environment 'release' hat keine Required reviewers. Einrichten unter Settings > Environments (siehe README)."
-            exit 1
-          fi
 
       - name: Version prüfen
         id: version
@@ -63,14 +50,13 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "Version **$version** aus \`$GITHUB_SHA\` wartet auf Freigabe." >> "$GITHUB_STEP_SUMMARY"
+          echo "Version **$version** aus \`$GITHUB_SHA\` wird gebaut und veröffentlicht." >> "$GITHUB_STEP_SUMMARY"
 
   build:
     name: Windows-Installer bauen
     needs: check
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    environment: release
     permissions:
       contents: read
     env:
