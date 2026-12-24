@@ -71,14 +71,15 @@ const liAirLasers={off:[.3,.6,.2],slow:[.3,.9,.4],ribbon:[.5,.8,.6],sheet:[.45,.
 const liRings={0:[.2,.9,.3],1:[.6,.4,.6],3:[.85,.1,.6],4:[.7,.3,.8]};
 const liShapes={flat:1.1,swell:.8,fall:.35,terrace:.7};
 // Real yokes: comfortable peak speeds in rad/s. Slower than the motor limit, so no move is cut short.
-const liSpeed={house:1.15,edm:1.75,techno:2.1};
+const liSpeed={house:1.15,edm:1.75,techno:2.1,trap:2.1};
 // Movement curves an operator would pick in a phaser: even, dwelling at the ends, quick out and slow back.
-const liCurves={house:[['sine',1],['hang',.35],['sway',1.1]],edm:[['sine',.9],['hang',.65],['sway',.8]],techno:[['sine',.8],['hang',1.4],['sway',.4]]};
+const liCurves={house:[['sine',1],['hang',.35],['sway',1.1]],edm:[['sine',.9],['hang',.65],['sway',.8]],techno:[['sine',.8],['hang',1.4],['sway',.4]],trap:[['sine',.6],['hang',1.6],['sway',.5]]};
 const liPeak={sine:1,hang:1.55,sway:1.42}; // steepest slope compared with a sine
 const liTaste={
  house:{wave:1.5,wings:1.5,drift:1.3,steps:.5,cascade:.8,breathe:1.5,silk:1.3,aurora:1.4,blobs:1.5,horizon:1.3,strikes:.3,shock:.5,analog:1.6,odd:.5},
  edm:{fan:1.3,crown:1.3,steps:1.1,shock:1.3,kaleido:1.3,rays:1.2,unison:1.2,contrast:1.2},
- techno:{columns:1.6,cascade:1.4,scissor:1.4,cross:1.3,fan:.8,strikes:1.4,moire:1.4,tunnel:1.4,bars:1.4,blobs:.4,aurora:.5,odd:1.3,mono:1.6,deep:1.4,chase:1.2}
+ techno:{columns:1.6,cascade:1.4,scissor:1.4,cross:1.3,fan:.8,strikes:1.4,moire:1.4,tunnel:1.4,bars:1.4,blobs:.4,aurora:.5,odd:1.3,mono:1.6,deep:1.4,chase:1.2},
+ trap:{columns:1.5,steps:1.5,cross:1.4,scissor:1.3,crown:1.2,wave:.6,drift:.8,strikes:1.4,shock:1.4,warp:1.3,chevron:1.3,tunnel:1.2,blobs:.4,aurora:.6,contrast:1.4,deep:1.4,odd:1.3,answer:1.3,breathe:.8}
 };
 
 /* ---------- show memory ---------- */
@@ -375,7 +376,7 @@ function liAccentAt(p,t){
 }
 
 /* ---------- stage effects ---------- */
-const liBlasts={house:{spark:1.5,co2:1,conf:.5,'':1.2},edm:{fire:1.4,spark:1,co2:1,conf:.6,chase:.8,'':.6},techno:{co2:1.4,chase:1.2,fire:.8,spark:.4,'':1.2}};
+const liBlasts={house:{spark:1.5,co2:1,conf:.5,'':1.2},edm:{fire:1.4,spark:1,co2:1,conf:.6,chase:.8,'':.6},techno:{co2:1.4,chase:1.2,fire:.8,spark:.4,'':1.2},trap:{fire:1.5,co2:1.5,chase:1,spark:.5,conf:.2,'':.7}};
 function liEffects(plans,seed,genre,times){
  const memory={},table=liBlasts[genre]||liBlasts.edm;let last=-Infinity;
  for(const p of plans){

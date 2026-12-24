@@ -61,7 +61,8 @@ const buildConfig={
  presets:{
   house:{name:'Tech House',blackout:1,strobe:{1:0,2:0,4:.18,8:.5},hit:.85},
   edm:{name:'EDM',blackout:1,strobe:{1:0,2:0,4:.4,8:.8},hit:.95},
-  techno:{name:'Techno',blackout:2,strobe:{1:0,2:.25,4:.65,8:1},hit:1}
+  techno:{name:'Techno',blackout:2,strobe:{1:0,2:.25,4:.65,8:1},hit:1},
+  trap:{name:'Trap/Dubstep',blackout:2,slow:.62,strobe:{1:0,2:0,4:.4,8:.7},hit:1}
  }
 };
 const buPreset=g=>buildConfig.presets[g]||buildConfig.presets.edm;
@@ -334,7 +335,7 @@ function buPlan(a,d,at,before,floor,g,style='flow'){
  while(bars&&a.beats[to-4*bars]<floor-.01)bars--;
  if(bars<q.minBars||to-4*bars<0)return null;
  const predicted=a.beats[to],p=predicted-a.beats[to-1],set=buPreset(g),confirmed=Math.abs(at-predicted)<=buildConfig.drop.confirm*p;
- const hit=confirmed?at:predicted,beats=bars<4?1:set.blackout;
+ const hit=confirmed?at:predicted,beats=bars<4||p>set.slow?1:set.blackout; // slow: counted at 70 BPM one beat is already two
  // A silent gap on beats 3 and 4 starts the blackout early, at most two beats before the drop.
  const last=a.roll.t[buFirst(a.roll.t,hit-.09)-1]??0,quiet=hit-last;
  let dark=a.beats[to-beats];
