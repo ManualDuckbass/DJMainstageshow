@@ -14,6 +14,11 @@ Regie vergleichen
 4. Über „Blindtest“ laufen zwei bis zu 30 Sekunden lange Ausschnitte in zufälliger Reihenfolge. Esc beendet den Vergleich. Die Bewertungen bleiben im Beta-Profil.
 5. „Show speichern“ legt einen lokalen Stand an. Öffne dieselbe Musikdatei erneut, um den Entwurf aufzurufen. Prüfe vor einem längeren Export eine kurze Probe.
 
+Verschiedene Shows zum selben Track
+„Neuer Vorschlag“ erzeugt eine weitere Fassung der ganzen Show. Bewegung, Farben, Lichtgruppen, Timing und Effekte werden neu gewählt und richten sich weiter nach der Musik. Mit dem Pfeil neben „Fassung“ geht es zurück. Eigene Änderungen bleiben in jeder Fassung erhalten.
+Der Code beschreibt die Fassung. Gleicher Track, gleiche Einstellungen und gleicher Code ergeben dieselbe automatische Show. Eigene Änderungen und einzelne Varianten stecken nicht im Code, sondern nur in der gespeicherten Show.
+„Variante“ wählt nur für den markierten Abschnitt ein anderes Bild. Automatische Bilder früherer Beta-Entwürfe können nach der Aktualisierung anders aussehen.
+
 Optionale Analyseberichte
 „Analysebericht nutzen“ öffnet die Audiodatei über einen separaten Dialog. Beispiel für ein Dateipaar im gleichen Ordner
 Set.wav

@@ -54,7 +54,7 @@ for name in files:
  assert Path(name).read_bytes()==Path('Inspect6',name).read_bytes(),name
  if name.endswith(('.dll','.pyd','.exe')):
   assert pefile.PE(name,fast_load=True).FILE_HEADER.Machine==0x8664,name
-for tag in [b'setupBlind()',b'musicalContext(a)',b'function buildDirection',b'ms-beta2-analysis',b'Analysebericht nutzen',b'function applyGrid']:assert tag in code
+for tag in [b'setupBlind()',b'musicalContext(a)',b'function buildDirection',b'function liPlan',b'function liPose',b'function directMotor',b'function dressStage',b'id="takeCode"',b'ms-beta2-analysis',b'Analysebericht nutzen',b'function applyGrid']:assert tag in code
 script=Path('setup.nsi').read_text()
 for name in files:assert 'Delete "$INSTDIR\\'+name.replace('/','\\')+'"' in script
 assert 'RMDir /r' not in script and 'MainstageDesktop' not in script and 'Mainstage.lnk' not in script
