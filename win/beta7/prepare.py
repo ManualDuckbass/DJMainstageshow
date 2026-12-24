@@ -160,4 +160,15 @@ change("if(matches<Math.max(2,bars*.65)", """if(g.ai){
    for(let k=0;k<bars;k++)if(near(g.beats,beats[k*4],.01)!==null)matches++
  }
  if(matches<Math.max(2,bars*.65)""")
+# stage dressing and lamp physics
+change('const jets = [], CONF',Path('stage.js').read_text()+'\nconst jets = [], CONF')
+change('new THREE.InstancedMesh(g, alu, tubes.length)','new THREE.InstancedMesh(g, trussMat, tubes.length)')
+change('Math.exp(-S.dropT*3.1)','Math.exp(-S.dropT*3.1)*(1-Math.exp(-S.dropT/.035))')
+change('blind.forEach(m => m.material.color.setRGB(bl * 7, bl * 4.6, bl * 2.5)); flare.forEach(s => s.material.opacity = bl * .5);',
+ """blind.forEach(m => filament(bl,m.material.color)); flare.forEach(s => {filament(bl||1,s.material.color,1/7);s.material.opacity = bl * .5});
+  dressStage(dt,I,dir,manual,live,manual?sc.tubes*.01:1,g.beat,firstFrame);""")
+change('white, st * 55 + bl * 30)','bl>st?filament(bl,tmpC,1/7/Math.max(bl,.001)):white, st * 55 + bl * 30)')
+change('if(rig)motor(h,dt,firstFrame);','if(rig)(dir?.c.direction?directMotor:motor)(h,dt,firstFrame);')
+# beams are hottest where they leave the lens
+change('ph*=1.+.11*exp(-max(0.,P.y)*.65);','ph*=1.+.11*exp(-max(0.,P.y)*.65);ph*=1.+.75*exp(-t*.62);')
 Path('app.html').write_text(s)

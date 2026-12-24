@@ -1,11 +1,11 @@
 // node --test win/beta7/test/*.test.js
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('fs'),path=require('path'),vm=require('vm');
 const dir=path.join(__dirname,'..');
-const env=vm.createContext({console,project:{seed:77,color:3,shape:1},getStyle:()=>({colors:Array(6).fill(['#136dff','#ff862b'])}),
+const env=vm.createContext({console,genre:'edm',project:{seed:77,color:3,shape:1},getStyle:()=>({colors:Array(6).fill(['#136dff','#ff862b'])}),
  lowerHit:(a,t)=>{let l=0,r=a.length;while(l<r){const m=l+r>>1;if(a[m]<t)l=m+1;else r=m}return l}});
 vm.runInContext('const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),lerp=(a,b,t)=>a+(b-a)*t,ease=x=>x*x*(3-2*x),TAU=Math.PI*2;'+
  fs.readFileSync(path.join(dir,'engine.js'),'utf8')+fs.readFileSync(path.join(dir,'director.js'),'utf8')+
- ';globalThis.L={liPlan,liPose,liTiming,liAccentAt,liPalette,liShareHue,liFamilies,liSpeed,liTimings,liEffects,liKeyDistance,liDifference,liBalance,takeCode,readTake,applyTake}',env);
+ ';globalThis.L={liPlan,liPose,liTiming,liAccentAt,liPalette,liShareHue,liFamilies,liSpeed,liTimings,liEffects,liKeyDistance,liDifference,liBalance,takeCode,readTake,applyTake,directMotor,liWave,liPeak}',env);
 const {L}=env;
 
 const PART=[['intro',16],['groove',16],['break',16],['build',8],['drop',32],['vocal',16],['build',8],['drop',32],['outro',16]];
@@ -160,4 +160,24 @@ test('takes: codes round-trip and stepping back is exact',()=>{
 test('a two hour set is planned quickly',()=>{
  const a=track(PART,60/128,24),t=performance.now();L.liPlan(a,opts());const ms=performance.now()-t;
  assert.ok(ms<1500,ms+' ms for '+a.phrases.length+' phrases')
+});
+
+test('movement curves stay in range, close their loop and keep the declared slope',()=>{
+ for(const k of ['sine','hang','sway'])for(let i=0;i<2000;i++){
+  const x=i/2000,v=L.liWave(k,x);
+  assert.ok(Math.abs(v)<=1.0001);assert.ok(Math.abs(v-L.liWave(k,x+1))<1e-9);
+  assert.ok(Math.abs(L.liWave(k,x+.0005)-v)/.0005<=Math.PI*2*L.liPeak[k]*1.01,k)
+ }
+});
+test('yoke drive lands without overshoot, follows a curve and never jerks',()=>{
+ for(const fps of [25,30,60,144])for(const snap of [false,true]){
+  for(const amp of [.05,.2,.8,1.6,-2.4]){
+   const h={P:0,T:0,snap};L.directMotor(h,1/fps,true);let over=0,v=0;
+   for(let i=0;i<fps*3;i++){h.P=amp;L.directMotor(h,1/fps);over=Math.max(over,(h.cp-amp)*Math.sign(amp));assert.ok(Math.abs(h.vp)<=6.61);assert.ok(Math.abs(h.vp-v)*fps<=59);v=h.vp}
+   assert.ok(over<Math.abs(amp)*.02+.002,`${fps} ${snap} ${amp}: ${over}`);assert.ok(Math.abs(h.cp-amp)<.002)
+  }
+  const h={P:0,T:0,snap};L.directMotor(h,1/fps,true);
+  for(let i=0;i<fps*6;i++){h.P=.5*Math.sin(3*i/fps);L.directMotor(h,1/fps);if(i>fps*2)assert.ok(Math.abs(h.cp-h.P)<.05)}
+  const p=h.cp;L.directMotor(h,0);assert.equal(h.cp,p)
+ }
 });

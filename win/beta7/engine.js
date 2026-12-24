@@ -72,6 +72,9 @@ const liRings={0:[.2,.9,.3],1:[.6,.4,.6],3:[.85,.1,.6],4:[.7,.3,.8]};
 const liShapes={flat:1.1,swell:.8,fall:.35,terrace:.7};
 // Real yokes: comfortable peak speeds in rad/s. Slower than the motor limit, so no move is cut short.
 const liSpeed={house:1.15,edm:1.75,techno:2.1};
+// Movement curves an operator would pick in a phaser: even, dwelling at the ends, quick out and slow back.
+const liCurves={house:[['sine',1],['hang',.35],['sway',1.1]],edm:[['sine',.9],['hang',.65],['sway',.8]],techno:[['sine',.8],['hang',1.4],['sway',.4]]};
+const liPeak={sine:1,hang:1.55,sway:1.42}; // steepest slope compared with a sine
 const liTaste={
  house:{wave:1.5,wings:1.5,drift:1.3,steps:.5,cascade:.8,breathe:1.5,silk:1.3,aurora:1.4,blobs:1.5,horizon:1.3,strikes:.3,shock:.5,analog:1.6,odd:.5},
  edm:{fan:1.3,crown:1.3,steps:1.1,shock:1.3,kaleido:1.3,rays:1.2,unison:1.2,contrast:1.2},
@@ -162,11 +165,12 @@ function liComposer(seed,genre,options){
    const f=liFamilies[l.fam];
    Object.assign(l,{W:between(rng,f.W),Aw:between(rng,f.Aw),Ap:between(rng,f.Ap),As:between(rng,f.As),At:between(rng,f.At),
     T:between(rng,f.T),curve:between(rng,f.curve),spread:between(rng,f.spread)*(rng()<.5?-1:1),
-    rake:lerp(-.04,.34,rng()),lean:between(rng,[.85,1.35]),shape:rng()<(f.step||0)?'step':'sine',turn:rng(),flip:rng()<.5?-1:1});
+    rake:lerp(-.04,.34,rng()),lean:between(rng,[.85,1.35]),shape:rng()<(f.step||0)?'step':liPick(rng,liCurves[genre]||liCurves.edm),
+    grow:rng()<.3?0:lerp(.05,.17,rng())*(rng()<.72?1:-1),turn:rng(),flip:rng()<.5?-1:1});
    if(s.mood.heat<.4){l.Aw*=.8;l.At*=.8}
    const wish=clamp(1-.75*s.mood.heat+.25*s.mood.smooth)*4; // 0 = 2 beats, 4 = 32 beats
    const reach=Math.max(l.Aw+l.Ap+l.As,l.At*1.15,.001);
-   const fits=c=>reach*(l.shape==='step'?1.97/(.0875*c):TAU/c)/s.period<=(liSpeed[genre]||1.6);
+   const fits=c=>reach*(l.shape==='step'?1.97/(.0875*c):TAU*liPeak[l.shape]/c)*(1+Math.abs(l.grow))/s.period<=(liSpeed[genre]||1.6);
    const cycles=[2,4,8,16,32].filter(fits);
    if(!cycles.length){cycles.push(32);l.Aw*=.6;l.Ap*=.6;l.As*=.6}
    l.cycle=liPick(rng,cycles.map(c=>[c,Math.exp(-.8*(Math.log2(c)-1-wish)**2)]))
@@ -412,13 +416,16 @@ const liShareHue=(p,q)=>Math.min(...p.flatMap(x=>q.map(y=>Math.abs(liHueGap(liHs
 /* ---------- playing a look ---------- */
 // Stateless poses: the same instant gives the same picture after a seek and in the export.
 function liWave(shape,x){
+ if(shape==='hang')return Math.tanh(1.35*Math.sin(TAU*x))/Math.tanh(1.35);
+ if(shape==='sway')return Math.sin(TAU*x+.42*Math.sin(TAU*x));
  if(shape!=='step')return Math.sin(TAU*x);
  // Travel for about a third of the quarter, then stand still.
  const q=Math.floor(x*4),u=ease(clamp((x*4-q)/.35)),v=n=>Math.sin(TAU*n/4+.4);
  return lerp(v(q-1),v(q),u)
 }
-function liPose(l,h,beat,tight=0,tidy=false){
- const s=h.o.x<0?-1:1,x=h.x,a=Math.abs(x),odd=(h.rank??0)%2?-1:1,k=1-.78*tight;
+// u = progress of the phrase. The picture opens or closes slowly around its middle.
+function liPose(l,h,beat,tight=0,tidy=false,u=.5){
+ const s=h.o.x<0?-1:1,x=h.x,a=Math.abs(x),odd=(h.rank??0)%2?-1:1,k=(1-.78*tight)*(1+l.grow*(2*u-1));
  const base=beat/l.cycle+l.turn,phase=base+l.spread*(l.fam==='sweep'?(x+1)/2:a);
  const o=liWave(l.shape,phase),q=liWave(l.shape,phase+.25),slow=liWave('sine',base+.12*a);
  const fan=(l.W+l.Aw*o+l.As*odd*q)*k;
@@ -467,5 +474,5 @@ function liExplain(p){
  }[p.action];
  const acc=[...new Set(p.accents.map(x=>liAccentNames[x.kind]))];
  return sentence+' '+liGroupNames[l.lead]+(l.lead==='all'?' spielt ':' führt ')+liTimings[l.timing].name+
-  (l.Aw+l.At>0?', eine Bewegung in '+l.cycle+' Schlägen':', die Köpfe stehen still')+'.'+(acc.length?' Akzent: '+acc.join(', ')+'.':'')
+  (l.Aw+l.At>0?', eine Bewegung in '+l.cycle+' Schlägen':Math.abs(l.grow)>.04?', der Fächer '+(l.grow>0?'öffnet':'schließt')+' sich langsam':', die Köpfe stehen still')+'.'+(acc.length?' Akzent: '+acc.join(', ')+'.':'')
 }

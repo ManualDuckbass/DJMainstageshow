@@ -119,17 +119,17 @@ function directAxes(h,dir,t){
  // The singer keeps the two ring spots.
  if(d.vocal&&h.type==='ring'&&Math.abs(h.x)>.9)return;
  const u=b?.pre?b.tight:d.rising?dir.u:0,tight=d.rising?.75*u:.5*(b?.coil||0);
- let [P,T]=liPose(l,h,beat,tight,tidy&&d.main);
+ let [P,T]=liPose(l,h,beat,tight,tidy&&d.main,dir.u);
  // Travel from the previous picture into this one. Both keep moving while they cross.
  const prev=A.phrases[dir.c.idx-1],from=prev?.direction,glide=d.plan.glide,since=(t-d.at)/A.period;
  if(from&&glide&&since<glide&&!prev.edited.move&&!prev.edited.section&&!prev.program.scene){
   // At the drop the rear row already waits in position, the front opens on the kick.
-  const w=since<0?0:ease(clamp(since/glide)),q=liPose(from.look,h,beat,from.rising?.75:0,tidy&&from.main);
+  const w=since<0?0:ease(clamp(since/glide)),q=liPose(from.look,h,beat,from.rising?.75:0,tidy&&from.main,1);
   if(!(d.open&&h.type==='back')){P=lerp(q[0],P,w);T=lerp(q[1],T,w)}
  }
  const next=A.phrases[dir.c.idx+1],waits=d.next?.look&&h.type==='back'&&!next.edited.move&&!next.edited.section&&!next.program.scene;
  if(waits){
-  const goal=()=>liPose(d.next.look,h,4*next.i,0,tidy);
+  const goal=()=>liPose(d.next.look,h,4*next.i,0,tidy,0);
   if(dir.prepare){
    h.ready=clamp(dir.prepare*3);
    const w=ease(clamp((dir.prepare-.27)/.6)),q=goal();P=lerp(P,q[0],w);T=lerp(T,q[1],w)
@@ -143,6 +143,32 @@ function directAxes(h,dir,t){
  const rear=h.type==='back'||h.type==='outer',odd=(h.rank??0)%2;
  h.C=l.paint==='mono'?0:l.paint==='pairs'?+(!!odd!==rear):+(rear!==(l.paint==='swap'));
  h.I=d.main?.74+.26*S.kick:(dir.key==='walk'?.68:.6)+.1*S.snare+.1*Math.sin(TAU*beat/16+h.f*3)*l.At*4
+}
+// Yoke drive. Knows the speed of its target, so a curve is followed without lag, and
+// limits the change of acceleration, so a move starts and lands softly like a belt drive.
+function directMotor(h,dt,init){
+ const goal=[clamp(h.P,-Math.PI*1.5,Math.PI*1.5),clamp(h.T,-2.36,2.36)],m=h.drive??=[{},{}];
+ if(init){m.forEach((a,i)=>Object.assign(a,{x:goal[i],v:0,a:0,g:goal[i],f:0,r:0}));h.cp=goal[0];h.ct=goal[1];h.vp=h.vt=0;return}
+ if(!(dt>0))return;
+ const fast=h.snap,top=fast?6.6:genre==='techno'?5.15:4.15,pull=fast?58:genre==='house'?20:34;
+ const n=Math.max(1,Math.ceil(dt*240)),step=dt/n;
+ m.forEach((a,i)=>{
+  const max=i?top*.83:top,acc=i?pull*.83:pull,jerk=acc*(fast?45:16);
+  // The classic drive may have moved this head in the meantime.
+  const x=i?h.ct:h.cp;if(a.x!==x){a.x=x;a.v=(i?h.vt:h.vp)||0;a.a=0;a.f=a.r=0;a.g=goal[i]}
+  const rate=(goal[i]-a.g)/dt,from=a.g;a.g=goal[i];
+  // A jump in the target is not a speed. Only a steady rate the yoke could reach is fed forward.
+  const lead=Math.abs(rate)<max&&Math.abs(rate-a.r)<12*dt?rate:0;a.r=rate;
+  for(let j=1;j<=n;j++){
+   a.f+=(lead-a.f)*(1-Math.exp(-step*22));
+   const aim=lead?from+(goal[i]-from)*j/n:goal[i],d=aim-a.x;
+   const brake=Math.sqrt(1.05*acc*Math.abs(d)),want=clamp(a.f+clamp(d*(fast?12:9),-brake,brake),-max,max);
+   const push=clamp((want-a.v)*(fast?60:38),-acc,acc);
+   a.a+=clamp(push-a.a,-jerk*step,jerk*step);
+   a.v=clamp(a.v+a.a*step,-max,max);a.x+=a.v*step
+  }
+ });
+ h.cp=m[0].x;h.ct=m[1].x;h.vp=m[0].v;h.vt=m[1].v
 }
 function directorLevels(h,d,level){
  const v=d?.c.direction;
