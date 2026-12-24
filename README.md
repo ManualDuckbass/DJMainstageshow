@@ -27,7 +27,8 @@ Die Planung lässt sich ohne Windows und ohne Browser prüfen (Node.js 20 oder n
 - focus131.html enthält die Basis der Bühne. prepare.py erzeugt daraus mit den Modulen in win/beta7 die eingebettete Oberfläche.
 - engine.js plant die Lichtregie: Dramaturgie, gewichtete Auswahl, Showgedächtnis, Motive, Paletten und Kopfbewegung. Das Modul kennt weder Bühne noch Oberfläche. director.js überträgt den Plan auf Köpfe, Laser, LED und Effekte und verwaltet die Fassungen.
 - stage.js ergänzt die Bühne um Kabelwege, Traversenlicht und LED-Leisten vor der Wand sowie das Glühverhalten der Blinder.
-- buildup.js enthält Build-Up und Drop: Taktsperre, schnelle Anschlagserkennung, Track-Phasen, Roll-Raster, Blitzdauer, Blackout. Alle Schwellen und Presets stehen oben in buildConfig. buildup.py bindet es ein.
+- buildup.js enthält Build-Up und Drop: Taktsperre, schnelle Anschlagserkennung, Track-Phasen, fließender oder gestufter Aufbau, Pause vor dem Drop, Blitzdauer, Blackout. Alle Schwellen und Presets stehen oben in buildConfig. buildup.py bindet es ein.
+- rekordbox.js liest Beatgrid und Cues aus der XML-Sammlung von rekordbox, findet den Track, misst den Versatz an den Kicks und lehnt unpassende Raster ab. rekordbox.py bindet es ein.
 - export.py passt den Videoexport an: normales MP4, vorab getestete Encoder, sichtbare Fehler.
 - main.cpp und bridge.inc verbinden WebView2 mit dem lokalen Analyseprozess.
 - worker.py verarbeitet Analyseberichte und startet Runtime/aiworker.py. Runtime/packages.json und Runtime/weights.json enthalten Downloadadressen und SHA-256-Prüfsummen.
