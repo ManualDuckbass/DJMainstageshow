@@ -163,12 +163,16 @@ function liComposer(seed,genre,options){
   // Shape, size and pace are drawn inside the family, then slowed to what a yoke can follow.
   motion(l,rng,s){
    const f=liFamilies[l.fam];
+   // Quarter turns put the turning points and picture changes on a beat.
    Object.assign(l,{W:between(rng,f.W),Aw:between(rng,f.Aw),Ap:between(rng,f.Ap),As:between(rng,f.As),At:between(rng,f.At),
     T:between(rng,f.T),curve:between(rng,f.curve),spread:between(rng,f.spread)*(rng()<.5?-1:1),
-    rake:lerp(-.04,.34,rng()),lean:between(rng,[.85,1.35]),shape:rng()<(f.step||0)?'step':liPick(rng,liCurves[genre]||liCurves.edm),
-    grow:rng()<.3?0:lerp(.05,.17,rng())*(rng()<.72?1:-1),turn:rng(),flip:rng()<.5?-1:1});
+    rake:lerp(-.04,.34,rng()),lean:between(rng,[.85,1.35]),shape:rng()<Math.min(1,(f.step||0)+(s.role==='drop'&&f.Aw[1]>.1&&genre!=='house'?.3*clamp(s.mood.kicks):0))?'step':liPick(rng,liCurves[genre]||liCurves.edm),
+    grow:rng()<.3?0:lerp(.05,.17,rng())*(rng()<.72?1:-1),turn:Math.floor(rng()*4)/4,flip:rng()<.5?-1:1});
    if(s.mood.heat<.4){l.Aw*=.8;l.At*=.8}
-   const wish=clamp(1-.75*s.mood.heat+.25*s.mood.smooth)*4; // 0 = 2 beats, 4 = 32 beats
+   if(s.role==='drop'){const k=1+(genre==='house'?.2:.55)*clamp(s.mood.kicks);l.Aw*=k;l.As*=k;l.Ap*=k;l.At*=.5+.5*k}
+   // Drops driven by kicks ask for shorter moves than their sound alone suggests.
+   const push=s.role==='drop'?(genre==='house'?.1:.24)*clamp(s.mood.kicks):0;
+   const wish=clamp(1-.75*s.mood.heat+.25*s.mood.smooth-push)*4; // 0 = 2 beats, 4 = 32 beats
    const reach=Math.max(l.Aw+l.Ap+l.As,l.At*1.15,.001);
    const fits=c=>reach*(l.shape==='step'?1.97/(.0875*c):TAU*liPeak[l.shape]/c)*(1+Math.abs(l.grow))/s.period<=(liSpeed[genre]||1.6);
    const cycles=[2,4,8,16,32].filter(fits);
@@ -419,14 +423,17 @@ function liWave(shape,x){
  if(shape==='hang')return Math.tanh(1.35*Math.sin(TAU*x))/Math.tanh(1.35);
  if(shape==='sway')return Math.sin(TAU*x+.42*Math.sin(TAU*x));
  if(shape!=='step')return Math.sin(TAU*x);
- // Travel for about a third of the quarter, then stand still.
+ // Travel for about a third of the quarter, then stand still. The move starts early so it lands with the kick.
+ x+=.05;
  const q=Math.floor(x*4),u=ease(clamp((x*4-q)/.35)),v=n=>Math.sin(TAU*n/4+.4);
  return lerp(v(q-1),v(q),u)
 }
 // u = progress of the phrase. The picture opens or closes slowly around its middle.
 function liPose(l,h,beat,tight=0,tidy=false,u=.5){
  const s=h.o.x<0?-1:1,x=h.x,a=Math.abs(x),odd=(h.rank??0)%2?-1:1,k=(1-.78*tight)*(1+l.grow*(2*u-1));
- const base=beat/l.cycle+l.turn,phase=base+l.spread*(l.fam==='sweep'?(x+1)/2:a);
+ const base=beat/l.cycle+l.turn,shift=l.spread*(l.fam==='sweep'?(x+1)/2:a);
+ // Stepping heads follow each other in eighths, never between the grid.
+ const phase=base+(l.shape==='step'?Math.round(shift*l.cycle*2)/2/l.cycle:shift);
  const o=liWave(l.shape,phase),q=liWave(l.shape,phase+.25),slow=liWave('sine',base+.12*a);
  const fan=(l.W+l.Aw*o+l.As*odd*q)*k;
  if(h.type==='back'){
@@ -442,6 +449,16 @@ function liPose(l,h,beat,tight=0,tidy=false,u=.5){
  if(!outer&&tidy)t=Math.max(.02,t);
  if(l.Ap&&!outer)t+=s*l.Ap*.7*q*k;
  return [s*(rail-rake),clamp(t*(outer?1-.3*tight:1),-.85,1.05)]
+}
+// Fast kick runs: the shutter carries the rhythm, the yokes stand and change position on the grid.
+// Each position is a quarter of the same movement, reached in the first half of its slot.
+function liRunBeat(beat,cycle,slot){
+ const x=beat/slot,k=Math.floor(x);return (k-1+ease(clamp((x-k)*2)))*cycle/4
+}
+// A run travels across the rig instead of flicking between two sides. Each lamp fires on every fourth kick.
+function liRunStrike(l,h,seq){
+ const n=Math.min(3,Math.floor(Math.abs(h.x)*4)),d=((seq-(l.flip>0?n:3-n))%4+4)%4;
+ return d===0?1.3:d===1?.5:d===3?.18:.1
 }
 function liTiming(l,h,beat,u,calm){
  const x=Math.abs(h.x),kind=calm&&liTimings[l.timing].flash?'chase':l.timing,lead=h.type===l.lead||l.lead==='all'&&(h.type==='back'||h.type==='ring');

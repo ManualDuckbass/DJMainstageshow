@@ -5,7 +5,7 @@ const env=vm.createContext({console,genre:'edm',project:{seed:77,color:3,shape:1
  lowerHit:(a,t)=>{let l=0,r=a.length;while(l<r){const m=l+r>>1;if(a[m]<t)l=m+1;else r=m}return l}});
 vm.runInContext('const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),lerp=(a,b,t)=>a+(b-a)*t,ease=x=>x*x*(3-2*x),TAU=Math.PI*2;'+
  fs.readFileSync(path.join(dir,'engine.js'),'utf8')+fs.readFileSync(path.join(dir,'director.js'),'utf8')+
- ';globalThis.L={liPlan,liPose,liTiming,liAccentAt,liPalette,liShareHue,liFamilies,liSpeed,liTimings,liEffects,liKeyDistance,liDifference,liBalance,takeCode,readTake,applyTake,directMotor,liWave,liPeak}',env);
+ ';globalThis.L={liPlan,liPose,liTiming,liAccentAt,liPalette,liShareHue,liFamilies,liSpeed,liTimings,liEffects,liKeyDistance,liDifference,liBalance,takeCode,readTake,applyTake,directMotor,liWave,liPeak,liRunBeat,liRunStrike}',env);
 const {L}=env;
 
 const PART=[['intro',16],['groove',16],['break',16],['build',8],['drop',32],['vocal',16],['build',8],['drop',32],['outro',16]];
@@ -180,4 +180,18 @@ test('yoke drive lands without overshoot, follows a curve and never jerks',()=>{
   for(let i=0;i<fps*6;i++){h.P=.5*Math.sin(3*i/fps);L.directMotor(h,1/fps);if(i>fps*2)assert.ok(Math.abs(h.cp-h.P)<.05)}
   const p=h.cp;L.directMotor(h,0);assert.equal(h.cp,p)
  }
+});
+
+test('fast kick runs stand on the grid and fire every lamp on each fourth kick',()=>{
+ for(const slot of [2,4])for(const cycle of [2,4,8,16]){
+  for(let k=0;k<20;k++){
+   const at=u=>L.liRunBeat((k+u)*slot,cycle,slot);
+   assert.ok(Math.abs(at(.55)-at(.99))<1e-9);assert.ok(Math.abs(at(.99)-at(1))<1e-9);assert.ok(Math.abs(at(1.6)-at(.6)-cycle/4)<1e-9)
+  }
+ }
+ for(const flip of [1,-1])for(const x of [0,.3,.6,-1])for(let n=0;n<8;n++)
+  assert.equal([0,1,2,3].filter(i=>L.liRunStrike({flip},{x},n+i)>1).length,1)
+});
+test('picture changes land on the beat',()=>{
+ for(const genre of ['edm','techno'])for(const p of L.liPlan(track(),opts({genre})))assert.equal(p.look.turn*4%1,0)
 });

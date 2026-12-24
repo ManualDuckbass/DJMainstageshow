@@ -2,8 +2,15 @@
 function buildDirection(a,p,g){
  const cues=a.phrases,ctx=a.context;
  for(const c of cues){c.direction=null;c.mark=String(Math.round(c.t*1000))}
- if(!ctx||!a.hits?.sync||p.director===false||!['festival','club'].includes(showStyle))return;
+ if(!ctx||!a.hits?.sync||p.director===false||showStyle==='original')return;
  const marks=ctx.marks.filter(m=>!p.contextMuted?.[m.kind+'-'+Math.round(m.t*100)]),times=marks.map(m=>m.t);
+ // Runs of fast kicks, joined when only a short breath lies between them.
+ a.runs=[];
+ for(const b of a.rhythm?.bursts||[])if(b.count>=4){
+  const last=a.runs.at(-1);
+  if(last&&b.start-last.end<2*a.period)last.end=b.stop;else a.runs.push({at:b.start,end:b.stop})
+ }
+ a.runStarts=a.runs.map(r=>r.at-a.period);
  const near=cues.map(c=>marks.slice(lowerHit(times,c.t-.025),lowerHit(times,barTime(a,c.end)-.025)));
  const motifs=new Map();
  cues.forEach((c,i)=>{const m=near[i].find(m=>m.kind.startsWith('Motiv '));if(m)motifs.set(c,m.kind.slice(6))});
@@ -67,6 +74,11 @@ function scoreDirection(c,z,fixed){
   if(d.next)z.led=['tunnel','warp','spiral','rays'][(liSeed(project.seed,'run-up')+A.drops.findIndex(x=>x.bar===c.end))%4]
  }
 }
+// 0..1: how much a fast kick run owns the movement. The heads settle one beat ahead of it.
+function directRun(t){
+ const r=A.runs?.[lowerHit(A.runStarts,t+.0001)-1];if(!r)return 0;
+ return Math.min(ease(clamp((t-r.at)/A.period+1)),1-ease(clamp((t-r.end)/(1.5*A.period))))
+}
 // Position of the show clock in beats. Continuous across phrases and safe to seek.
 const directBeat=dir=>4*dir.c.i+dir.local*(dir.pr?.rate??100)*.01*SPEED;
 function directFrame(dir,t,geometry){
@@ -114,12 +126,14 @@ function directRay(cue,lp,ray,on,pair,sx,kk,top){
 }
 function directAxes(h,dir,t){
  const d=dir?.c.direction;
- if(!d||dir.soft||dir.pr?.scene||project?.rig===false||dir.c.edited.move||dir.c.edited.section||dir.flow?.hold)return;
+ if(!d||dir.pr?.scene||project?.rig===false||dir.c.edited.move||dir.c.edited.section||dir.flow?.hold)return;
  const l=d.look,beat=directBeat(dir),b=dir.bridge,tidy=project.focusDrop!==false;
  // The singer keeps the two ring spots.
  if(d.vocal&&h.type==='ring'&&Math.abs(h.x)>.9)return;
  const u=b?.pre?b.tight:d.rising?dir.u:0,tight=d.rising?.75*u:.5*(b?.coil||0);
  let [P,T]=liPose(l,h,beat,tight,tidy&&d.main,dir.u);
+ const run=dir.soft||b?.pre?0:directRun(t);
+ if(run){const q=liPose(l,h,liRunBeat(beat,l.cycle,A.period<.4?4:2),tight,tidy&&d.main,dir.u);P=lerp(P,q[0],run);T=lerp(T,q[1],run)}
  // Travel from the previous picture into this one. Both keep moving while they cross.
  const prev=A.phrases[dir.c.idx-1],from=prev?.direction,glide=d.plan.glide,since=(t-d.at)/A.period;
  if(from&&glide&&since<glide&&!prev.edited.move&&!prev.edited.section&&!prev.program.scene){
@@ -141,6 +155,7 @@ function directAxes(h,dir,t){
  if(dir.accent?.kind==='pinch')h.Z*=1-.5*dir.accent.amp;
  if(b?.pre||d.rising)return;
  const rear=h.type==='back'||h.type==='outer',odd=(h.rank??0)%2;
+ if(dir.soft)return;
  h.C=l.paint==='mono'?0:l.paint==='pairs'?+(!!odd!==rear):+(rear!==(l.paint==='swap'));
  h.I=d.main?.74+.26*S.kick:(dir.key==='walk'?.68:.6)+.1*S.snare+.1*Math.sin(TAU*beat/16+h.f*3)*l.At*4
 }
@@ -172,12 +187,12 @@ function directMotor(h,dt,init){
 }
 function directorLevels(h,d,level){
  const v=d?.c.direction;
- if(!v||d.soft||d.pr?.scene||d.c.edited.move||d.c.edited.section||d.flow?.hold)return level;
+ if(!v||d.pr?.scene||d.c.edited.move||d.c.edited.section||d.flow?.hold)return level;
  const l=v.look,x=d.accent,spot=v.vocal&&h.type==='ring'&&Math.abs(h.x)>.9;
  let duty=spot?1:l.duty[h.type];
  if(v.vocal&&h.type==='back')duty*=.5;
  const beat=directBeat(d),fast=d.flow?.run||d.roll?.hot;
- let mask=spot?1:liTiming(l,h,beat,d.u,!FX.strobe);
+ let mask=spot?1:liTiming(l,h,beat,d.u,d.soft||!FX.strobe);
  // Fast kick runs already choose the side. The phrase pattern then only tints them.
  if(fast)mask=lerp(1,mask,.4);
  // The first hit belongs to everybody, the roles settle within four beats.
@@ -198,8 +213,10 @@ function directorLevels(h,d,level){
 // Which lamps answer a kick. Null keeps the left/right change for fast runs.
 function directStrike(h,v,p,same){
  const l=v.c.direction?.look;
- if(!l||p.run||p.breakIn||v.c.edited.move||v.c.edited.section)return null;
+ if(!l||p.breakIn||v.c.edited.move||v.c.edited.section)return null;
  const x=Math.abs(h.x),lead=h.type===l.lead||l.lead==='all',odd=p.seq%2;
+ // Slow pairs may still change sides. Anything denser runs across the rig.
+ if(p.run)return p.gap>.24&&l.strike==='alternate'?null:liRunStrike(l,h,p.seq);
  switch(l.strike){
   case 'unison':return 1;
   case 'duo':return (h.o.x<0)===((p.seq>>1)%2===0)?1:.24;
@@ -214,7 +231,7 @@ function directionPanel(c){
  $('dirActive').checked=project.director!==false;
  $('dirChange').hidden=!d;
  $('dirChange').disabled=!d||!!c.program.scene||!!c.edited.move||!!c.edited.section;
- $('dirText').textContent=!d?(project.director===false?'Bisherige Regie aktiv.':'Für die neue Regie Festival oder Club wählen.'):
+ $('dirText').textContent=!d?(project.director===false?'Bisherige Regie aktiv.':'Der Stil Original nutzt die bisherige Regie.'):
  c.program.scene?'Eigene Szene hat Vorrang.':d.why+(Object.keys(c.edited).length?' Manuelle Werte bleiben erhalten.':'');
  $('dirShape').textContent=d?liFamilies[d.look.fam].name:'';
  $('takeName').textContent='Fassung '+((project.take|0)+1);
