@@ -62,6 +62,7 @@ static HRESULT fullChanged(ICoreWebView2* v,IUnknown*){
  }
  resize();return S_OK;
 }
+#include "pult.inc"
 #include "bridge.inc"
 static HRESULT serve(ICoreWebView2*,ICoreWebView2WebResourceRequestedEventArgs* a){
  ICoreWebView2WebResourceRequest* req=nullptr;
@@ -90,8 +91,10 @@ static HRESULT restrictPage(ICoreWebView2*,ICoreWebView2NavigationStartingEventA
  CoTaskMemFree(uri);return S_OK;
 }
 static HRESULT externalLink(ICoreWebView2*,ICoreWebView2NewWindowRequestedEventArgs* a){
- a->put_Handled(TRUE);LPWSTR uri=nullptr;BOOL user=FALSE;
+ LPWSTR uri=nullptr;BOOL user=FALSE;
  a->get_IsUserInitiated(&user);a->get_Uri(&uri);
+ if(user&&uri&&!wcscmp(uri,L"about:blank")&&openPult(a)){CoTaskMemFree(uri);return S_OK;}
+ a->put_Handled(TRUE);
  if(user&&uri)for(auto link:links)if(!wcscmp(link,uri)){ShellExecuteW(root,L"open",link,nullptr,nullptr,SW_SHOWNORMAL);break;}
  CoTaskMemFree(uri);return S_OK;
 }
@@ -188,6 +191,7 @@ static LRESULT CALLBACK events(HWND w,UINT msg,WPARAM wp,LPARAM lp){
      ShellExecuteW(w,L"open",L"https://developer.microsoft.com/microsoft-edge/webview2/",nullptr,nullptr,SW_SHOWNORMAL);
    DestroyWindow(w);return 0;}
  case WM_DESTROY:
+   if(pultWnd)DestroyWindow(pultWnd);
    stopJob();releaseFile();root=nullptr;finishSave(false);
    if(ctl){auto t=ctl;ctl=nullptr;t->Close();t->Release();}
    if(view){view->Release();view=nullptr;}
