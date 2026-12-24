@@ -4,7 +4,7 @@ Lokale Lichtshow für aufgenommene DJ-Sets unter Windows 11 x64. Enthalten sind 
 
 ## Installation
 
-Der Installer heißt Mainstage-Beta-Setup-2.0.0.3-x64.exe. Er benötigt Microsoft Edge WebView2. Zur Bedienung siehe [Kurzstart](win/beta7/Kurzstart.txt).
+Der Installer heißt Mainstage-Beta-Setup-2.0.0.4-x64.exe. Er benötigt Microsoft Edge WebView2. Zur Bedienung siehe [Kurzstart](win/beta7/Kurzstart.txt).
 
 Beim ersten Track mit aktivierter KI lädt die App rund 875 MB an Paketen und Modellgewichten. Die Analyse läuft lokal auf der CPU. Demucs trennt Spuren für All-In-One-Infer. Das Programm übernimmt passende Beatpositionen und Abschnittsgrenzen und kombiniert diese mit der internen Kick-Analyse. Bei Fehlern bleibt die klassische Analyse verfügbar. Cache und Protokoll liegen unter %LOCALAPPDATA%/Mainstage/AI2.
 
@@ -27,6 +27,7 @@ Die Planung lässt sich ohne Windows und ohne Browser prüfen (Node.js 20 oder n
 - focus131.html enthält die Basis der Bühne. prepare.py erzeugt daraus mit den Modulen in win/beta7 die eingebettete Oberfläche.
 - engine.js plant die Lichtregie: Dramaturgie, gewichtete Auswahl, Showgedächtnis, Motive, Paletten und Kopfbewegung. Das Modul kennt weder Bühne noch Oberfläche. director.js überträgt den Plan auf Köpfe, Laser, LED und Effekte und verwaltet die Fassungen.
 - stage.js ergänzt die Bühne um Kabelwege, Traversenlicht und LED-Leisten vor der Wand sowie das Glühverhalten der Blinder.
+- buildup.js enthält Build-Up und Drop: Taktsperre, schnelle Anschlagserkennung, Track-Phasen, Roll-Raster, Blitzdauer, Blackout. Alle Schwellen und Presets stehen oben in buildConfig. buildup.py bindet es ein.
 - export.py passt den Videoexport an: normales MP4, vorab getestete Encoder, sichtbare Fehler.
 - main.cpp und bridge.inc verbinden WebView2 mit dem lokalen Analyseprozess.
 - worker.py verarbeitet Analyseberichte und startet Runtime/aiworker.py. Runtime/packages.json und Runtime/weights.json enthalten Downloadadressen und SHA-256-Prüfsummen.

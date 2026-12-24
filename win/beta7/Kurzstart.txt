@@ -1,5 +1,5 @@
 MAINSTAGE 2.0 · BETA 2
-Windows 11 x64 | Ausgabe 2.0.0.3
+Windows 11 x64 | Ausgabe 2.0.0.4
 
 Erster Start
 Öffne „Mainstage Beta“ im Startmenü. Die App benötigt Microsoft Edge WebView2 Runtime. Falls sie fehlt, bietet der Startdialog die offizielle Downloadseite an. Python ist im Paket enthalten. Es ist kein separates Python-Setup erforderlich.
@@ -18,6 +18,11 @@ Verschiedene Shows zum selben Track
 „Neuer Vorschlag“ erzeugt eine weitere Fassung der ganzen Show. Bewegung, Farben, Lichtgruppen, Timing und Effekte werden neu gewählt und richten sich weiter nach der Musik. Mit dem Pfeil neben „Fassung“ geht es zurück. Eigene Änderungen bleiben in jeder Fassung erhalten.
 Der Code beschreibt die Fassung. Gleicher Track, gleiche Einstellungen und gleicher Code ergeben dieselbe automatische Show. Eigene Änderungen und einzelne Varianten stecken nicht im Code, sondern nur in der gespeicherten Show.
 „Variante“ wählt nur für den markierten Abschnitt ein anderes Bild. Automatische Bilder früherer Beta-Entwürfe können nach der Aktualisierung anders aussehen.
+
+Build-Up und Drop
+Im Aufbau folgt jeder Blitz einem Schlag der Musik, von Vierteln bis zu 1/32. Ohne hörbaren Roll gilt das Standardraster: 1/4, 1/8, 1/16, 1/32. Vor dem Drop wird es ganz dunkel, bei House und EDM einen Beat, bei Techno zwei. Der erste Kick öffnet Blinder und Scheinwerfer. Strobe aus schaltet diese Blitze ab.
+Bei 30 Bildern pro Sekunde wird aus 1/32 jeder zweite Schlag, sonst entsteht Dauerlicht. Für schnelle Rolls Videos mit 60 Bildern exportieren.
+„Licht-Versatz“ im Kick-Sync-Bereich verschiebt das Licht um bis zu 150 ms. Positiv = früher, negativ = später, zum Beispiel für Bluetooth-Lautsprecher. Videos bleiben unverändert.
 
 Optionale Analyseberichte
 „Analysebericht nutzen“ öffnet die Audiodatei über einen separaten Dialog. Beispiel für ein Dateipaar im gleichen Ordner
