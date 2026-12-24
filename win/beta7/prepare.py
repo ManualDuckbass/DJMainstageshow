@@ -171,6 +171,8 @@ change('white, st * 55 + bl * 30)','bl>st?filament(bl,tmpC,1/7/Math.max(bl,.001)
 change('if(rig)motor(h,dt,firstFrame);','if(rig||dir?.c.direction)(dir?.c.direction?directMotor:motor)(h,dt,firstFrame);')
 # --- build-up and drop ---
 exec(Path('buildup.py').read_text())
+# --- drop pictures ---
+exec(Path('drops.py').read_text())
 # --- rekordbox ---
 exec(Path('rekordbox.py').read_text())
 # --- export ---

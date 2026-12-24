@@ -21,6 +21,8 @@ Der Code beschreibt die Fassung. Gleicher Track, gleiche Einstellungen und gleic
 
 Build-Up und Drop
 Im Aufbau folgt jeder Blitz einem Schlag der Musik. Die schnelleren Schläge kommen nach und nach heller dazu, ohne Sprung und nie schneller als die Musik. Stoppt der Rhythmus vor dem Drop, wird das Licht ruhig und folgt der Stimme. „Aufbau: Gestuft“ im Kick-Sync-Bereich bringt die festen Stufen 1/4, 1/8, 1/16, 1/32 zurück. Vor dem Drop wird es ganz dunkel, bei House und EDM einen Beat, bei Techno zwei. Der erste Kick öffnet Blinder und Scheinwerfer. Strobe aus schaltet diese Blitze ab.
+
+Im Drop bilden Köpfe und Laser gemeinsam eine Figur, zum Beispiel Fächer, Tor, Zelt oder parallele Strahlen. Kick, Clap und Off-Beat haben eigene Lampen. Alle acht Takte kommt ein neues Bild, und jeder Drop eines Songs beginnt anders. Mit „Drops: Frei“ läuft der Drop wie in 2.0.0.5.
 Bei 30 Bildern pro Sekunde wird aus 1/32 jeder zweite Schlag, sonst entsteht Dauerlicht. Für schnelle Rolls Videos mit 60 Bildern exportieren.
 „Licht-Versatz“ im Kick-Sync-Bereich verschiebt das Licht um bis zu 150 ms. Positiv = früher, negativ = später, zum Beispiel für Bluetooth-Lautsprecher. Videos bleiben unverändert.
 
