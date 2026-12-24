@@ -1,7 +1,7 @@
 let blindRun=null;
 function setupBlind(){
  const box=$('blindBox'),labels=['Musikalität','Blickführung','Spannung','Abwechslung','Sehkomfort'];
- const storeKey='mainstage-blind-v1';
+ const storeKey='mainstage-blind-v2';
  const button=(name,fn,primary=false)=>{
    const el=document.createElement('button');el.textContent=name;el.type='button';el.onclick=fn;
    if(primary)el.className='primary';box.querySelector('.options').append(el);return el

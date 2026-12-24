@@ -16,9 +16,16 @@ Benötigt werden Bash, Python 3.12 mit pefile, MinGW-w64 x64 (POSIX, einschließ
 
 Der Installer entsteht im Projektstamm. Das Skript extrahiert die enthaltenen Dateien und prüft Prüfsumme, Architektur, eingebettete Oberfläche und Paketinhalt. Für einen vollständigen Funktionstest unter Windows einen eigenen Track mit und ohne KI laden, die Show speichern und nach einem Neustart erneut öffnen.
 
+## Tests
+
+Die Planung lässt sich ohne Windows und ohne Browser prüfen (Node.js 20 oder neuer)
+
+    node --test win/beta7/test/*.test.js
+
 ## Aufbau
 
 - focus131.html enthält die Basis der Bühne. prepare.py erzeugt daraus mit den Modulen in win/beta7 die eingebettete Oberfläche.
+- engine.js plant die Lichtregie: Dramaturgie, gewichtete Auswahl, Showgedächtnis, Motive, Paletten und Kopfbewegung. Das Modul kennt weder Bühne noch Oberfläche. director.js überträgt den Plan auf Köpfe, Laser, LED und Effekte und verwaltet die Fassungen.
 - main.cpp und bridge.inc verbinden WebView2 mit dem lokalen Analyseprozess.
 - worker.py verarbeitet Analyseberichte und startet Runtime/aiworker.py. Runtime/packages.json und Runtime/weights.json enthalten Downloadadressen und SHA-256-Prüfsummen.
 - aib enthält die Abhängigkeitslisten der KI-Umgebung. Für den Build gelten die Manifeste in Runtime.
