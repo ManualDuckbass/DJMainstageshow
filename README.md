@@ -4,7 +4,7 @@ Lokale Lichtshow für aufgenommene DJ-Sets unter Windows 11 x64. Enthalten sind 
 
 ## Installation
 
-Der Installer heißt Mainstage-Beta-Setup-2.0.0.5-x64.exe. Er benötigt Microsoft Edge WebView2. Zur Bedienung siehe [Kurzstart](win/beta7/Kurzstart.txt).
+Der Installer heißt Mainstage-Beta-Setup-2.0.0.6-x64.exe. Er benötigt Microsoft Edge WebView2. Zur Bedienung siehe [Kurzstart](win/beta7/Kurzstart.txt).
 
 Beim ersten Track mit aktivierter KI lädt die App rund 875 MB an Paketen und Modellgewichten. Die Analyse läuft lokal auf der CPU. Demucs trennt Spuren für All-In-One-Infer. Das Programm übernimmt passende Beatpositionen und Abschnittsgrenzen und kombiniert diese mit der internen Kick-Analyse. Bei Fehlern bleibt die klassische Analyse verfügbar. Cache und Protokoll liegen unter %LOCALAPPDATA%/Mainstage/AI2.
 
@@ -28,6 +28,7 @@ Die Planung lässt sich ohne Windows und ohne Browser prüfen (Node.js 20 oder n
 - engine.js plant die Lichtregie: Dramaturgie, gewichtete Auswahl, Showgedächtnis, Motive, Paletten und Kopfbewegung. Das Modul kennt weder Bühne noch Oberfläche. director.js überträgt den Plan auf Köpfe, Laser, LED und Effekte und verwaltet die Fassungen.
 - stage.js ergänzt die Bühne um Kabelwege, Traversenlicht und LED-Leisten vor der Wand sowie das Glühverhalten der Blinder.
 - buildup.js enthält Build-Up und Drop: Taktsperre, schnelle Anschlagserkennung, Track-Phasen, fließender oder gestufter Aufbau, Pause vor dem Drop, Blitzdauer, Blackout. Alle Schwellen und Presets stehen oben in buildConfig. buildup.py bindet es ein.
+- drops.js führt Groove und Drop wie ein Mensch am Pult. Eine Figur bestimmt, wohin Köpfe und Laser gemeinsam zeigen, ein Riff verteilt Kick, Clap und Off-Beat auf feste Lampengruppen. dpListen hört Takt für Takt, wie voll die Musik ist, was neu einsetzt und wo ein Kick-Fill kommt. Danach richten sich Bildwechsel, Master, Laser und Weiß. Ohne Neues ändert sich immer nur eine Sache. Häufigkeiten je Genre und alle Schwellen stehen in dropConfig am Anfang der Datei. drops.py bindet das Modul ein. „Groove und Drop: Frei“ in der App schaltet auf das Verhalten von 2.0.0.5 zurück.
 - rekordbox.js liest Beatgrid und Cues aus der XML-Sammlung von rekordbox, findet den Track, misst den Versatz an den Kicks und lehnt unpassende Raster ab. rekordbox.py bindet es ein.
 - export.py passt den Videoexport an: normales MP4, vorab getestete Encoder, sichtbare Fehler.
 - main.cpp und bridge.inc verbinden WebView2 mit dem lokalen Analyseprozess.

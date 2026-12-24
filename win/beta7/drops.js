@@ -1,0 +1,320 @@
+// Drop direction. One idea per picture: a figure that heads and lasers build together,
+// and a riff that gives every instrument its own lamps.
+//   figure = where the light points (stands still on the hit, moves in the dark before the next one)
+//   riff   = who fires on kick, clap and off-beat
+// Every drop of a song opens with its own figure and riff. Grooves use the same system in a smaller form.
+// operator = what a person at the desk would do: listen for new sounds and fills, keep lasers and white in
+//            reserve, add one thing at a time, ride the master, change a picture when the music changes.
+// Pure functions of (analysis, seed, time), so seek and export agree.
+const dropConfig={
+ picture:8,        // bars per picture
+ early:.34,        // seconds before the hit at which the heads start to move, at least half a beat
+ cap:.86,          // level of steady light
+ tail:.42,         // afterglow of a kick until the next one, sparse riffs have none
+ rest:.13,         // glow of the lamps that are not playing, keeps the figure visible
+ // --- operator ---
+ news:.09,         // change of sound between two bars that counts as "something new"
+ stages:[.4,.75],  // how full the music must be for lasers and for everything
+ flash:.7,         // length of a hand-pressed flash in beats
+ hand:.022,        // a hand is up to this many seconds late on flashes; chases stay exact
+ ride:.24,         // range of the master fader between thin and full bars
+ beat:[1,.88,.94,.88], // weight of the four beats
+ groove:1.12,      // master in grooves; fewer groups and no lasers keep them below the drop
+ trim:.007,        // hanging tolerance of a lamp in rad
+ ends:{run:1,dark:1,flash:.7,'':1.3}, // how a picture is closed when the music has no fill of its own
+ moves:{house:{snap:.5,glide:1.6,hold:.5},edm:{snap:1.2,glide:.9,hold:.4},techno:{snap:1,glide:.8,hold:.7}},
+ clap:.4,offbeat:.35, // share of bars that must really contain claps / off-beats
+ laserLevel:.92,
+ // Bigger = more often. Missing entries count as 1.
+ taste:{
+  techno:{riff:{laser:1.7,invert:1.8,stab:1.7,run:1.4,wave:.7,beams:1.2},fig:{columns:1.7,parallel:1.6,jaw:1.6,spiral:1.2,fan:.7,sun:.7}},
+  house:{riff:{wave:1.8,offbeat:1.8,stack:1.3,laser:.6,stab:.5,invert:.4},fig:{fan:1.4,tent:1.3,gate:1.3,sun:1.3,jaw:.7}},
+  edm:{riff:{beams:1.4,stack:1.4,stab:1.1,run:1.2},fig:{fan:1.3,sun:1.4,tent:1.2,gate:1.2}}
+ }
+};
+
+/* ---------- figures ---------- */
+// name, laser partner, steps = positions in order, heads(h,v,s,a,g) -> [azimuth, elevation]
+// azimuth 0 = towards the audience, positive = to the right. s = side, a = distance from the centre 0..1.
+const dpUp=g=>g==='floor'||g==='outer';
+// Lamps that stand or hang vertically lean sideways in the picture plane. q > 0 = to the right.
+const dpLean=(g,q)=>[Math.PI/2,(dpUp(g)?1:-1)*(Math.PI/2)-(dpUp(g)?1:-1)*q];
+const dpFigures={
+ fan:     {name:'Fächer',laser:'fan',steps:[.3,.62,.95,.62],heads:(h,v,s,a,g)=>g==='back'?[s*a*v,.02]:dpLean(g,s*(.08+.8*a)*v)},
+ gate:    {name:'Tor',laser:'gate',steps:[.16,.42,.7,.42],heads:(h,v,s,a,g)=>g==='back'?[s*v,-.05]:g==='ring'?dpLean(g,s*(.5+v)):dpLean(g,0)},
+ parallel:{name:'Parallele Strahlen',laser:'lines',steps:[-.5,0,.5,0],heads:(h,v,s,a,g)=>g==='back'?[v*.8,-.05]:dpLean(g,dpUp(g)?v:-v)},
+ columns: {name:'Säulen',laser:'sheet',steps:[0,.24,.48,.24],heads:(h,v,s,a,g)=>g==='back'?[0,-1.4+v*1.3]:[0,(dpUp(g)?1:-1)*(1.55-v*.6)]},
+ jaw:     {name:'Klappe',laser:'jaw',steps:[1,.5,0,.5],heads:(h,v,s,a,g)=>[s*a*.22,dpUp(g)?lerp(.32,1.42,v):lerp(-.1,-1.25,v)]},
+ tent:    {name:'Zelt',laser:'point',steps:[2,5,8,5],aim:(h,v,s,a,g)=>dpUp(g)?[0,17,v]:[s*.6,.5,v+6]},
+ sun:     {name:'Sonne',laser:'sun',steps:[.35,.65,1,.65],heads:(h,v,s,a,g)=>g==='back'?[s*(.25+.85*a)*v,.32*(1-a)]:g==='ring'?[s*Math.PI/2,-.25-.5*(1-v)]:dpLean(g,s*(.25+.95*a)*v)},
+ spiral:  {name:'Wirbel',laser:'cone',steps:[-.5,0,.5,0],heads:(h,v,s,a,g)=>g==='back'?[v+h.x*.25,-.05]:null},
+ pairs:   {name:'Zacken',laser:'teeth',steps:[.12,.26,.4,.26],heads:(h,v,s,a,g)=>{const q=s*((h.rank??0)%2?-1:1)*v;return g==='back'?[s*a*.5+q,-.1]:dpLean(g,q)}},
+ terrace: {name:'Treppe',laser:'levels',steps:[0,1,2,1],heads:(h,v,s,a,g)=>{const z=Math.abs(Math.min(3,Math.floor(a*4))-v)/3;return g==='back'?[s*a*.4,lerp(-.75,.1,z)]:dpLean(g,s*lerp(.05,.85,z))}}
+};
+/* ---------- laser partners ---------- */
+// x = emitter position -1..1, s = side, k = beam -1..1 inside its emitter, v = the same step value as the heads.
+const dpLasers={
+ fan:   (e,v)=>[e.x*v*.8+e.k*v*.13,e.top?.03:.16],
+ gate:  (e,v)=>[e.s*v*.85,(e.top?.02:.2)+e.k*.17],
+ lines: (e,v)=>[v,(e.top?-.02:.2)+e.k*.12],
+ sheet: (e,v)=>[e.k*.62,e.top?-.2+v*.5:.34-v*.5],
+ jaw:   (e,v)=>[e.k*.6,e.top?lerp(-.04,.3,v):lerp(.1,.5,v)],
+ point: (e,v)=>({at:[e.k*.5,e.top?2.5+v*.4:15-v*.4,17]}),
+ sun:   (e,v)=>{const p=Math.atan2(e.top?1:.45,Math.abs(e.x)*1.5+.05)+e.k*.24;return [e.s*Math.cos(p)*v*.9,Math.sin(p)*.55*v+(e.top?-.06:.05)]},
+ cone:  (e,v)=>{const p=TAU*(e.j/9)+v*2;return [e.s*(.12+.2*Math.cos(p)),(e.top?.05:.3)+.2*Math.sin(p)]},
+ teeth: (e,v)=>[e.s*(Math.abs(e.x)*.4+(Math.floor(e.j/3)-1)*v)+(e.j%3-1)*.022,e.top?.02:.2],
+ levels:(e,v)=>[e.s*(.06+.3*(e.k+1)),(e.top?-.12:.08)+.11*Math.abs(Math.floor(Math.abs(e.x)*2.99)-v)]
+};
+
+/* ---------- riffs ---------- */
+// lamps(g,z,f,s) -> [level, colour]; g group, z zone 0..3 from the centre outwards, s side.
+// laser(f,top,z) -> level. f = the hits of this moment (dpHits). needs = which instruments must be there.
+const dpRiffs={
+ stack:  {name:'Kick, Clap und Off-Beat haben eigene Lampen',needs:['clap','off'],open:1,end:1.4,
+  lamps:(g,z,f)=>g==='back'?[f.kick,0]:g==='ring'?[.85*f.off,1]:[f.clap,1],laser:(f,top)=>top?.8*f.clap:0},
+ call:   {name:'Frage und Antwort zwischen hinten und vorn',open:1,end:.6,
+  lamps:(g,z,f)=>{const rear=g==='back'||g==='ring';return [rear===(f.bar%2===0)?f.kick:0,rear?0:1]},laser:(f,top)=>top===(f.bar%2===0)?.75*f.kick*(f.n%4===3):0},
+ run:    {name:'Lauf von innen nach außen',open:.7,end:1.2,
+  lamps:(g,z,f)=>{const q=f.n%8<4?f.n%4:3-f.n%4;return [z===q?f.kick:.1*f.kick,z%2]},laser:(f,top,z)=>f.n%4===3&&top?.85*f.kick:0},
+ invert: {name:'Dauerlicht, der Kick schneidet Schwarz hinein',calm:1,wall:.7,open:.7,end:.4,
+  lamps:(g,z,f)=>g==='floor'||g==='outer'?[Math.max(.75*f.clap,.35*(1-f.cut)),1]:[dropConfig.cap*(1-f.cut),0],laser:()=>0},
+ stab:   {name:'ein Schlag pro Takt, dazwischen Dunkelheit',calm:1,wall:.45,open:1.2,end:.3,
+  lamps:(g,z,f)=>[f.n%4===0?f.long:g==='back'?.22*f.kick:0,g==='back'?0:1],laser:(f,top)=>top&&f.n%4>0?.5*(.6+.4*f.kick):0},
+ laser:  {name:'nur Laser, die Köpfe bleiben dunkel',calm:1,wall:.3,solo:1,open:.8,end:.3,
+  lamps:(g)=>[g==='outer'?.1:0,0],laser:(f,top)=>top?f.kick:Math.max(.85*f.clap,.7*f.off)},
+ beams:  {name:'alle Strahlen gemeinsam, ohne Laser',wall:.6,open:1.4,end:1,
+  lamps:(g)=>[0,0],all:true,laser:()=>0},
+ offbeat:{name:'Kick hinten, Antwort auf dem Off-Beat',needs:['off'],open:.8,end:1,
+  lamps:(g,z,f)=>g==='back'||g==='floor'?[(g==='back'?1:.55)*f.kick,0]:[f.off,1],laser:(f,top)=>top?0:.8*f.off},
+ pingpong:{name:'links und rechts im Wechsel',needs:['clap'],open:.4,end:.8,
+  lamps:(g,z,f,s)=>g==='ring'?[.8*f.clap,2]:[(f.n%2?1:-1)===s?f.kick:0,g==='back'?0:1],laser:(f,top)=>top?.7*f.clap:0},
+ wave:   {name:'Welle von hinten nach vorn',open:.6,end:.7,
+  lamps:(g,z,f)=>{const q=['back','ring','floor','outer'].indexOf(g),d=(f.n%4-q+4)%4;return [d===0?f.kick:d===1?.25*f.kick:0,q%2]},laser:(f,top)=>f.n%4===(top?0:2)?.7*f.kick:0}
+};
+
+/* ---------- planning ---------- */
+const dpNear=(list,t,w)=>{const i=lowerHit(list,t);return (i<list.length&&list[i]-t<w)||(i>0&&t-list[i-1]<w)};
+// Keeps only hits that sit where the ear expects this instrument.
+function dpInstruments(a,s){
+ const clap=[],off=[],snare=a.hits.snare?.t||[],hats=a.hats?.t||[],bass=a.hits.bass?.t||[];let bars=0,kicks=0;
+ const find=(list,t,w)=>{const i=lowerHit(list,t);const c=[list[i-1],list[i]].filter(x=>x!==undefined&&Math.abs(x-t)<w);return c.sort((x,y)=>Math.abs(x-t)-Math.abs(y-t))[0]};
+ for(let i=s.b0;i<s.b1;i++){bars++;for(let k=0;k<4;k++){
+   const t=a.beats[4*i+k],next=a.beats[4*i+k+1]??t+a.period,p=next-t;if(t===undefined)continue;
+   if(dpNear(a.hits.sync.t,t,.12*p))kicks++;
+   if(k%2){const x=find(snare,t,.12*p);if(x!==undefined)clap.push(x)}
+   const x=find(bass,t+p/2,.12*p)??find(hats,t+p/2,.1*p);if(x!==undefined)off.push(x)
+ }}
+ bars=Math.max(1,bars);
+ return {clap,off,clapShare:clap.length/2/bars,offShare:off.length/4/bars,kickShare:kicks/4/bars}
+}
+// What a listener notices, bar by bar: how full it is, what is new, where the drummer plays a fill.
+function dpListen(a,s,hero){
+ const C=dropConfig,bars=a.context.bars.slice(s.b0,s.b1),n=bars.length,kicks=a.hits.sync.t,drop=s.lab==='drop';
+ const full=bars.map(b=>.6*b.hi+.25*b.mid+.15*b.tension),low=Math.min(...full),high=Math.max(...full),wide=clamp((high-low-.03)/.07);
+ const lift=full.map((x,i)=>{const pos=n<2?.5:i/(n-1);return liRound(lerp(.3+.5*pos,.8*(x-low)/Math.max(.01,high-low)+.2*pos,wide))});
+ const count=(i,k)=>{const b=4*(s.b0+i)+k,t=a.beats[b],e=a.beats[b+1]??t+a.period;return t===undefined?0:lowerHit(kicks,e-.04)-lowerHit(kicks,t-.04)};
+ const grid=bars.map((_,i)=>[0,1,2,3].map(k=>count(i,k))),usual=[0,1,2,3].map(k=>{const x=grid.map(g=>g[k]).sort((p,q)=>p-q);return x[x.length>>1]});
+ const news=bars.map((b,i)=>{
+  if(!i||liRound(b.change)<C.news)return '';const p=bars[i-1];
+  return b.hi-p.hi>.07?'neue Höhen':p.hi-b.hi>.07?'es wird dünner':b.lo-p.lo>.12?'der Bass kommt zurück':p.lo-b.lo>.12?'der Bass fällt weg':'ein neuer Klang'
+ });
+ // First beat of a real fill: more kicks than usual in the second half of the bar.
+ const fills=grid.map(g=>{for(const k of [2,3])if(g[k]>usual[k]&&g[k]>1)return k;return -1});
+ // Stages: 0 small, 1 heads, 2 with lasers, 3 everything. Lasers and white are held back until the music asks.
+ const stage=[],cap=drop?(hero?3:2):1;let now=drop?cap:0,spent=0; // a drop hits with everything, then the hand pulls back
+ for(let i=0;i<n;i++){
+  if(i&&(i%4===0||news[i])){
+   const want=Math.min(cap,drop?(lift[i]>C.stages[1]?3:lift[i]>C.stages[0]?2:1):(lift[i]>.45?1:0)),up=news[i]&&news[i]!=='es wird dünner';
+   spent=now===3?spent+1:0;
+   now=want>now?(up?want:now+1):want<now?now-1:now;
+   if(spent>1&&!up){now=2;spent=0} // a breather, so that the next step up can be felt
+   if(drop&&n>=12&&i>=n-4)now=cap
+  }
+  stage.push(now)
+ }
+ return {lift,news,fills,stage}
+}
+function dpPlan(a,plans,seed,genre,variations){
+ const used={riff:[],fig:[]},opened={riff:new Set(),fig:new Set()},taste=dropConfig.taste[genre]||{};
+ const heard=new Map(),pictures=[];let pic=null,part=null;
+ // 1 = fresh. The last pictures weigh most.
+ const fresh=(kind,id)=>{const i=used[kind].lastIndexOf(id);return i<0?1.6:1-Math.exp(-(used[kind].length-i-1)/2.2)};
+ for(const plan of plans){
+  const c=plan.c,d=c.direction,drop=plan.role==='drop';if(!d||!drop&&plan.role!=='groove'){pic=null;continue}
+  if(plan.part!==part){part=plan.part;opened.riff.clear();opened.fig.clear()}
+  if(!heard.has(c.s))heard.set(c.s,{hits:dpInstruments(a,c.s),ear:dpListen(a,c.s,plan.hero||!!plan.drop?.hero)});
+  const {hits:m,ear}=heard.get(c.s);
+  if(!drop&&m.kickShare<.5){pic=null;continue} // no beat, no riff
+  const into=c.i-c.s.b0,again=variations?.[c.mark]|0,first=!pic||pic.s!==c.s,age=first?0:into-pic.from;
+  // A person changes the picture when something new is heard, otherwise at the end of a long phrase.
+  if(first||again||age>=4&&ear.news[into]||age>=(dpRiffs[pic.riff].solo?4:dropConfig.picture*(drop?1:2))){
+   const rng=liRandom(seed,'drop-picture',c.i,again),last=drop&&c.s.b1-c.i<=dropConfig.picture&&!first,heat=plan.mood.heat;
+   const own=pictures.filter(p=>p.s===c.s);
+   const pick=(kind,table,weight)=>{
+    const seen=opened[kind].size<Object.keys(table).length-3?opened[kind]:new Set(),open=first&&drop;
+    const id=liPick(rng,Object.entries(table).map(([id,x])=>[id,(taste[kind]?.[id]??1)*(fresh(kind,id)**2)*(open&&seen.has(id)?.02:1)*weight(id,x)]));
+    used[kind].push(id);if(open)opened[kind].add(id);return id
+   };
+   // Without news only one thing changes at a time.
+   const keep=first||again||ear.news[into]||dpRiffs[pic.riff].solo?'':rng()<.5?'fig':'riff';
+   const riff=keep==='riff'?pic.riff:pick('riff',dpRiffs,(id,x)=>{
+    if(x.needs?.includes('clap')&&m.clapShare<dropConfig.clap||x.needs?.includes('off')&&m.offShare<dropConfig.offbeat||id===pic?.riff)return 0;
+    if(!drop)return x.solo||id==='stab'||id==='beams'?0:id==='wave'||id==='invert'?1.4:1;
+    if(x.solo&&(!first&&own.some(p=>dpRiffs[p.riff].solo)))return 0;
+    // After a sparse picture comes a full one, and the other way round. New sounds want a full one.
+    const before=pic&&!first?dpRiffs[pic.riff].calm:null;
+    return (first?x.open*(plan.hero&&x.calm?.35:1):last?x.end:1)*(before===null?1:before?(x.calm?.15:1.3):(x.calm?1.5:.8))*
+     (m.kickShare<.5&&!x.calm?.5:1)*(x.calm?1.25-.5*heat:1)*(ear.stage[into]>1&&!first&&(x.calm||x.all)?.12:1)
+   });
+   const fig=keep==='fig'?pic.fig:pick('fig',dpFigures,id=>(riff==='laser'&&['sun','tent'].includes(id)?1.4:1)*(id===pic?.fig?0:own.some(p=>p.fig===id)?.05:1));
+   // The open and the return of a long drop share their figure, so the song keeps a face.
+   const home=!keep&&last&&own.length>1&&rng()<.55?own[0].fig:null;
+   const move=liPick(rng,Object.entries(dropConfig.moves[genre]||dropConfig.moves.edm).map(([k,w])=>[k,w*(k==='glide'?(drop?1:2)*(dpRiffs[riff].calm?1.6:1):1)]));
+   pic={s:c.s,from:into,riff,fig:home&&home!==pic?.fig?home:fig,flip:rng()<.5?-1:1,offset:Math.floor(rng()*4),move,
+    pace:move==='hold'?16:move==='glide'?liPick(rng,[[4,.4+heat],[8,1]]):liPick(rng,[[4,1.2],[2,drop?.8+heat:.2],[8,genre==='house'?1:.4]]),
+    mono:rng()<.6,rest:liPick(rng,[['outer',1],['floor',1],['ring',.8]]),end:liPick(rng,Object.entries(dropConfig.ends)),late:rng()*dropConfig.hand,
+    hits:m,ear,drop,at:c.i,early:clamp(dropConfig.early/a.period,.5,.9)};
+   if(home)used.fig[used.fig.length-1]=pic.fig;
+   pictures.push(pic)
+  }
+  pic.to=into+c.end-c.i;
+  d.sys=pic;d.dev=into-pic.from>=4?1:0;
+  const st=ear.stage[into],was=into?ear.stage[into-1]:st;
+  const riff=dpRiffs[pic.riff];
+  d.sysWhy=(pic.from===into?'Neues Bild: ':'Bild bleibt: ')+dpFigures[pic.fig].name+', '+riff.name+'.'+(ear.news[into]?' Gehört: '+ear.news[into]+'.':'')+
+   (!drop?(st>was?' Eine Gruppe mehr.':' Laser bleiben für den Drop.'):riff.all||riff.solo?'':first?' Erster Schlag mit vollem Rig.':st<2?' Laser gehen in Reserve.':was<2?' Die Laser kommen zurück.':st>was?' Volles Rig.':'')+
+   (ear.fills.slice(into,into+c.end-c.i).some(x=>x>=0)?' Der Kick-Fill läuft über das Rig.':'')
+ }
+ return pictures
+}
+
+/* ---------- playing ---------- */
+// Musical position in beats, counted on the real beat grid.
+function dpBeat(a,t){
+ const b=a.beats,i=Math.max(0,Math.min(b.length-2,lowerHit(b,t+1e-4)-1));
+ return i+(t-b[i])/Math.max(.05,b[i+1]-b[i])
+}
+const dpHit=(list,t)=>{const i=lowerHit(list,t+1e-4)-1;return i<0?1e6:t-list[i]};
+// f: levels per instrument plus the position of the last kick in the bar.
+function dpHits(a,sys,flow,t,start){
+ const calm=dpRiffs[sys.riff].calm;
+ const p=a.period,shape=(age,len)=>age<len?1-ease(clamp((age/len-.25)/.75)):0;
+ const kicks=a.hits.sync.t,i=lowerHit(kicks,t+1e-4)-1,at=kicks[i]??t,age=t-at,b=dpBeat(a,at)-start;
+ const gap=Math.min(flow.gap||p,1.5*p),n=Math.max(0,Math.round(b)),kick=age<1.5*p?Math.max(shape(age,Math.min(.24,.62*gap)),calm?0:dropConfig.tail*(1-clamp(age/(1.5*p)))):0;
+ return {kick,clap:shape(dpHit(sys.hits.clap,t),Math.min(.3,.7*p)),off:shape(dpHit(sys.hits.off,t),Math.min(.17,.4*p)),
+  gap:at-(kicks[i-1]??-9),v:.85+.15*(a.hits.sync.v?.[i]??1),
+  cut:age<p?1-ease(clamp((age/p-.16)/.3)):0,long:age<2.5*p&&n%4===0?Math.exp(-age/(1.1*p)):0,
+  n,bar:Math.floor(n/4),age,seq:flow.seq,run:!!flow.run,quiet:age>1.6*p}
+}
+// Step of the figure at a musical position. It changes shortly before the hit it belongs to.
+function dpStep(sys,b,dev){
+ const n=dpFigures[sys.fig].steps.length,len=Math.max(1,sys.pace/(dev?2:1)),k=Math.floor((b+sys.early)/len);
+ return ((k*sys.flip+sys.offset)%n+n)%n
+}
+function dpDirection(h,id,v){
+ const fig=dpFigures[id],s=h.o.x<0?-1:1,a=Math.min(1,Math.abs(h.x)),g=h.type;
+ if(fig.aim){const q=fig.aim(h,v,s,a,g);return [q[0]-h.o.x,q[1]-h.o.y,q[2]-h.o.z]}
+ const q=fig.heads(h,v,s,a,g);
+ if(q)return [Math.cos(q[1])*Math.sin(q[0]),Math.sin(q[1]),Math.cos(q[1])*Math.cos(q[0])];
+ const r=Math.hypot(h.o.x,h.o.z)||1,x=h.o.x/r,z=h.o.z/r; // every lamp of a circle leans along the circle
+ return [z*v+x*.2,dpUp(g)?1:-1,z*.2-x*v]
+}
+// Direction in the world -> pan and tilt. Several yoke positions show the same beam:
+// take the one with the shortest way from the previous step, so no head turns around between two hits.
+function dpAim(h,[x,y,z],from){
+ const l=Math.hypot(x,y,z)||1,c=Math.cos(h.ang),s=Math.sin(h.ang);x/=l;y/=l;z/=l;
+ const lx=x*c-z*s,lz=x*s+z*c,t=Math.acos(clamp(h.up?y:-y,-1,1)),p=Math.atan2(lx,lz);let best=null,way=1e9;
+ if(Math.sin(t)<.03)return [from[0],0]; // straight up or down: every pan is right
+ for(const [q,u] of [[p,t],[p+Math.PI,-t]])for(const w of [-1,0,1]){
+  const v=q+w*TAU,d=Math.abs(v-from[0])+Math.abs(u-from[1]);if(d<way&&Math.abs(v)<4.6){way=d;best=[v,u]}
+ }
+ return best
+}
+const dpTracks=new WeakMap(); // head -> figure -> poses of all steps
+function dpPoses(h,id){
+ let own=dpTracks.get(h);if(!own)dpTracks.set(h,own={});
+ if(!own[id]){
+  const steps=dpFigures[id].steps,widest=steps.reduce((m,v,i)=>Math.abs(v)>Math.abs(steps[m])?i:m,0),n=steps.length,list=[];
+  const rest=[h.type==='back'?0:(h.o.x<0?-1:1)*(Math.atan2(Math.cos(h.ang),Math.abs(Math.sin(h.ang)))-.1),0];
+  // The widest step fixes the yoke, all others follow it.
+  for(let i=0,last=rest;i<n;i++){const k=(widest+i)%n;last=list[k]=dpAim(h,dpDirection(h,id,steps[k]),last)}
+  own[id]=list
+ }
+ return own[id]
+}
+// Position inside the figure. snap: stand, then move before the hit. glide: always on the way. hold: one long picture.
+function dpWay(sys,b,dev,late=0){
+ if(sys.move!=='glide'){const k=dpStep(sys,b,dev&&sys.move!=='hold');return [k,k,0]}
+ const n=dpFigures[sys.fig].steps.length,x=b/sys.pace-late,k=Math.floor(x),at=q=>((q*sys.flip+sys.offset)%n+n)%n;
+ return [at(k),at(k+1),ease(clamp(x-k))]
+}
+function dpPose(h,sys,b,dev){
+ // Lamps further out follow a little later. No lamp hangs exactly like its neighbour.
+ const [i,j,u]=dpWay(sys,b,dev,.18*Math.abs(h.x)),q=dpPoses(h,sys.fig),w=k=>dropConfig.trim*Math.sin(h.i*12.9+h.type.length*7.3+k);
+ return [lerp(q[i][0],q[j][0],u)+w(0),lerp(q[i][1],q[j][1],u)+w(2)]
+}
+// One call per frame. Null hands the moment back to the free direction.
+function dpFrame(dir,t){
+ const d=dir?.c?.direction,p=dir?.flow,sys=d?.sys;
+ if(dropStyle!=='system'||!sys||!p||p.hold||dir.soft||dir.pr?.scene||dir.bridge?.pre||project?.focusDrop===false||project?.rig===false)return null;
+ const start=4*(sys.s.b0+sys.from),b=dpBeat(A,t)-start,e=sys.ear,bar=clamp(Math.floor(b/4)+sys.from,0,e.stage.length-1),part=b+4*(sys.from-bar);
+ const f=dpHits(A,sys,p,t,start),lift=lerp(e.lift[bar],e.lift[Math.min(bar+1,e.lift.length-1)],ease(clamp(part-3)));
+ // The fill of the drummer comes first. Otherwise a picture may be closed by hand.
+ const heardFill=e.fills[bar]>=0&&part>=e.fills[bar]-.05,close=!heardFill&&sys.drop&&part>=2&&bar===sys.to-1&&bar+1<e.stage.length;
+ // New sound: one flash of the whole rig, pressed by hand.
+ const flash=bar&&e.news[bar]&&e.news[bar]!=='es wird dünner'?(t-A.beats[4*(sys.s.b0+bar)]-sys.late)/(dropConfig.flash*A.period):-1;
+ // The first bars of a drop are played with the master fully up, then it is ridden.
+ const push=sys.drop?1-ease(clamp((bar+part/4-2)/3)):0;
+ return {sys,dev:d.dev,b,f,push,stage:e.stage[bar],fill:heardFill?'music':close?sys.end:'',part:part-2,
+  flash:flash>=0&&flash<1?(1-flash)**2:0,ride:(sys.drop?1:dropConfig.groove)*(1+.2*push-dropConfig.ride+dropConfig.ride*Math.max(push,.35*lift+.65*e.stage[bar]/(sys.drop?3:1)))}
+}
+function dpLevel(h,d,x){
+ const {sys,f,stage}=x,riff=dpRiffs[sys.riff],s=h.o.x<0?-1:1,z=Math.min(3,Math.floor(Math.abs(h.x)*4)),e=d.c.edited;
+ let level,colour;
+ if(f.run||x.fill==='music'){ // fast kicks and fills run through the zones in every riff
+  const k=((f.seq-(sys.flip>0?z:3-z))%4+4)%4;level=k===0?f.kick:k===1?.25*f.kick:0;colour=z%2
+ }else{
+  if(riff.all){level=f.kick*(h.type==='outer'?.7:1);colour=h.type==='back'||h.type==='outer'?0:1}
+  else [level,colour]=riff.lamps(h.type,z,f,s);
+  if(!riff.calm)level=Math.max(level,dropConfig.rest);
+  // Impact: the whole rig carries the kick of the first bars, later only as much as the stage allows.
+  if(!riff.solo&&!riff.calm)level=Math.max(level,f.kick*Math.max(.75*x.push,stage>2?.5:stage>1?.35:sys.drop?.2:0));
+  // Not every group is needed all the time.
+  if(!riff.solo&&(stage<2&&h.type===sys.rest||stage<1&&h.type==='outer'))level*=.5;
+  level*=dropConfig.beat[f.n%4]*f.v;
+  if(colour===1&&sys.mono&&stage<(sys.drop?2:1))colour=0
+ }
+ // After a pause in the beat the first kick belongs to everybody.
+ if(f.gap>1.9*A.period&&f.age<.4*A.period){level=Math.max(level,1.1*f.kick);colour=0}
+ if(x.fill&&x.fill!=='music'&&!f.quiet){
+  const e8=Math.floor(x.part*2),u=x.part*2-e8,pulse=1-ease(clamp((u-.25)/.6));
+  if(x.fill==='run'){level=(sys.flip>0?z:3-z)===e8?pulse:0;colour=1}
+  else if(x.fill==='dark'){if(x.part>=1)level=0}
+  else if(x.part>=1){level=pulse;colour=2}
+ }
+ // No kick: the figure stands in the haze and breathes.
+ if(f.quiet)level=Math.max(level,(h.type===sys.rest?.12:.3)+.08*Math.sin(TAU*(x.b/8+.3*Math.abs(h.x))));
+ level*=x.ride*(1+.05*Math.sin(h.i*5.1+h.type.length)); // lamps age differently
+ if(!FX.strobe)level=lerp(riff.solo?.25:.55,level,.15);
+ else if(x.flash){level=Math.max(level,1.1*x.flash);if(x.flash>.35)colour=2}
+ if(d.accent?.kind==='cut')level=0;
+ if(d.bridge?.hit)level=Math.max(level,1.18*d.bridge.hit);
+ if(e.section===undefined)h.C=colour===2?2:colour;
+ return clamp(level,0,1.18)
+}
+function dpLaserRay(x,ray,em,j,top){
+ const list=dpFigures[x.sys.fig].steps,[a,b,u]=dpWay(x.sys,x.b,x.dev),v=lerp(list[a],list[b],u),s=em.p.x<0?-1:1,z=top?(Math.abs(em.p.x)>9?2:Math.abs(em.p.x)>4?1:0):1;
+ const q=dpLasers[dpFigures[x.sys.fig].laser]({x:em.p.x/11.4,s,k:j/4-1,j,top},v);
+ if(!Array.isArray(q)){const dx=q.at[0]-em.p.x,dy=q.at[1]-em.p.y,dz=q.at[2]-em.p.z;ray.yaw=Math.atan2(dx,dz);ray.el=Math.atan2(dy,Math.hypot(dx,dz))}
+ else [ray.yaw,ray.el]=q;
+ const f=x.f,riff=dpRiffs[x.sys.riff];
+ if(x.stage<2&&!riff.solo||x.fill==='run'||x.fill&&x.fill!=='music'&&x.part>=1)return 0;
+ if(f.run||x.fill==='music')return riff.laser===dpRiffs.beams.laser?0:top===(f.seq%2===0)?.6*f.kick:0;
+ return FX.strobe?Math.max(riff.laser(f,top,z),top&&riff.laser!==dpRiffs.beams.laser?.8*x.flash:0):riff.solo&&top?.5:0
+}
+
+let dropStyle='system';
+function bindDrops(){
+ const box=$('dropStyle');dropStyle=readLocal('ms-drop','system')==='free'?'free':'system';box.value=dropStyle;
+ box.onchange=()=>{dropStyle=box.value;writeLocal('ms-drop',dropStyle);toast(dropStyle==='system'?'Groove und Drop folgen einem festen System':'Groove und Drop laufen frei wie in 2.0.0.5')}
+}

@@ -1,0 +1,7 @@
+# erzeugte Daten und Musik bleiben lokal
+MainstageUE/Import/
+MainstageUE/Saved/
+MainstageUE/Intermediate/
+MainstageUE/DerivedDataCache/
+MainstageUE/Content/Mainstage/
+__pycache__/
