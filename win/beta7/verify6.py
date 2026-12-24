@@ -10,7 +10,7 @@ def compat(p):
  rva=lc.struct.SecurityCookie-o.ImageBase
  s=p.get_section_by_rva(rva)
  return bool(s and s.IMAGE_SCN_MEM_WRITE and rva%8==0 and p.get_qword_at_rva(rva))
-setup=Path('../../Mainstage-Beta-Setup-2.0.0.5-x64.exe').read_bytes()
+setup=Path('../../Mainstage-Beta-Setup-2.0.0.6-x64.exe').read_bytes()
 print("Setup CRC",hex(zlib.crc32(setup[512:-4])),hex(struct.unpack('<I',setup[-4:])[0]))
 assert zlib.crc32(setup[512:-4])==struct.unpack('<I',setup[-4:])[0]
 app=pefile.PE('Inspect6/Mainstage.exe')

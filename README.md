@@ -4,7 +4,7 @@ Lokale Lichtshow für aufgenommene DJ-Sets unter Windows 11 x64. Enthalten sind 
 
 ## Installation
 
-Der Installer heißt Mainstage-Beta-Setup-2.0.0.5-x64.exe. Er benötigt Microsoft Edge WebView2. Zur Bedienung siehe [Kurzstart](win/beta7/Kurzstart.txt).
+Der Installer heißt Mainstage-Beta-Setup-2.0.0.6-x64.exe. Er benötigt Microsoft Edge WebView2. Zur Bedienung siehe [Kurzstart](win/beta7/Kurzstart.txt).
 
 Beim ersten Track mit aktivierter KI lädt die App rund 875 MB an Paketen und Modellgewichten. Die Analyse läuft lokal auf der CPU. Demucs trennt Spuren für All-In-One-Infer. Das Programm übernimmt passende Beatpositionen und Abschnittsgrenzen und kombiniert diese mit der internen Kick-Analyse. Bei Fehlern bleibt die klassische Analyse verfügbar. Cache und Protokoll liegen unter %LOCALAPPDATA%/Mainstage/AI2.
 
