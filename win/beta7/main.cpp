@@ -85,7 +85,8 @@ static HRESULT serve(ICoreWebView2*,ICoreWebView2WebResourceRequestedEventArgs* 
 }
 static HRESULT restrictPage(ICoreWebView2*,ICoreWebView2NavigationStartingEventArgs* a){
  LPWSTR uri=nullptr;a->get_Uri(&uri);
- if(!uri||wcscmp(uri,entry))a->put_Cancel(TRUE);
+ // Finished videos are handed over as a blob of this page.
+ if(!uri||(wcscmp(uri,entry)&&wcsncmp(uri,L"blob:https://mainstage.invalid/",31)))a->put_Cancel(TRUE);
  CoTaskMemFree(uri);return S_OK;
 }
 static HRESULT externalLink(ICoreWebView2*,ICoreWebView2NewWindowRequestedEventArgs* a){
@@ -107,7 +108,13 @@ static void finishSave(bool choose){
  dialog.lpstrTitle=L"Lightshow speichern";dialog.lpstrDefExt=webm?L"webm":L"mp4";
  dialog.lpstrFilter=webm?L"WebM-Video (*.webm)\0*.webm\0":L"MP4-Video (*.mp4)\0*.mp4\0";
  dialog.Flags=OFN_OVERWRITEPROMPT|OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST|OFN_EXPLORER;
- if(choose&&GetSaveFileNameW(&dialog))job.a->put_ResultFilePath(dst);
+ BOOL picked=choose&&GetSaveFileNameW(&dialog);
+ // An unreachable download folder or an odd name closes the dialog at once. Ask again without a folder.
+ if(choose&&!picked&&CommDlgExtendedError()){
+   lstrcpynW(dst,webm?L"Mainstage - Lightshow.webm":L"Mainstage - Lightshow.mp4",4096);
+   picked=GetSaveFileNameW(&dialog);
+ }
+ if(picked)job.a->put_ResultFilePath(dst);
  else job.a->put_Cancel(TRUE);
  job.wait->Complete();job.a->Release();job.wait->Release();
 }

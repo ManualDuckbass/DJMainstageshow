@@ -168,7 +168,9 @@ change('blind.forEach(m => m.material.color.setRGB(bl * 7, bl * 4.6, bl * 2.5));
  """blind.forEach(m => filament(bl,m.material.color)); flare.forEach(s => {filament(bl||1,s.material.color,1/7);s.material.opacity = bl * .5});
   dressStage(dt,I,dir,manual,live,manual?sc.tubes*.01:1,g.beat,firstFrame);""")
 change('white, st * 55 + bl * 30)','bl>st?filament(bl,tmpC,1/7/Math.max(bl,.001)):white, st * 55 + bl * 30)')
-change('if(rig)motor(h,dt,firstFrame);','if(rig)(dir?.c.direction?directMotor:motor)(h,dt,firstFrame);')
+change('if(rig)motor(h,dt,firstFrame);','if(rig||dir?.c.direction)(dir?.c.direction?directMotor:motor)(h,dt,firstFrame);')
+# --- export ---
+exec(Path('export.py').read_text())
 # beams are hottest where they leave the lens
 change('ph*=1.+.11*exp(-max(0.,P.y)*.65);','ph*=1.+.11*exp(-max(0.,P.y)*.65);ph*=1.+.75*exp(-t*.62);')
 Path('app.html').write_text(s)
