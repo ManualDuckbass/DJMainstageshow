@@ -1,9 +1,9 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('fs'),path=require('path'),vm=require('vm');
 const dir=path.join(__dirname,'..');
 const env=vm.createContext({console,lowerHit:(a,t)=>{let l=0,r=a.length;while(l<r){const m=l+r>>1;if(a[m]<t)l=m+1;else r=m}return l}});
-vm.runInContext('const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),lerp=(a,b,t)=>a+(b-a)*t,ease=x=>x*x*(3-2*x),TAU=Math.PI*2;'+
+vm.runInContext('let A=null;const project={},FX={strobe:true,laser:true};const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),lerp=(a,b,t)=>a+(b-a)*t,ease=x=>x*x*(3-2*x),TAU=Math.PI*2;'+
  ['engine.js','drops.js'].map(f=>fs.readFileSync(path.join(dir,f),'utf8')).join('\n')+
- ';globalThis.D={dpPlan,dpFigures,dpRiffs,dpLasers,dpPoses,dpStep,dpHits,dpInstruments,dropConfig,dpLaserRay,dpListen,dpPose,dpWay}',env);
+ ';globalThis.D={dpPlan,dpFigures,dpRiffs,dpLasers,dpPoses,dpStep,dpHits,dpInstruments,dropConfig,dpLaserRay,dpListen,dpPose,dpWay,dpHalf,dpHalfTime,dpHalfRuns,dpZone,dpRaces,play:(a,dir,h,t)=>{A=a;const x=dpFrame(dir,t);return x&&[x,h.map(q=>dpLevel(q,dir,x))]}}',env);
 const {D}=env;
 // drops: list of lengths in bars. claps / offs switch the instruments on.
 function song(drops,{period=60/130,claps=true,offs=true,lab='drop',hi=()=>.3,extra=[]}={}){
@@ -21,7 +21,7 @@ function song(drops,{period=60/130,claps=true,offs=true,lab='drop',hi=()=>.3,ext
 const plan=(drops,seed=5,genre='techno',o)=>{const [a,p]=song(drops,o);return [D.dpPlan(a,p,seed,genre),a,p]};
 
 test('drops of one song open with different figures and riffs',()=>{
- for(const genre of ['house','edm','techno'])for(let seed=1;seed<=60;seed++){
+ for(const genre of ['house','edm','techno','trap'])for(let seed=1;seed<=60;seed++){
   const [pics]=plan([16,16,16],seed,genre),first=pics.filter(p=>p.from===0);
   assert.equal(first.length,3);
   assert.equal(new Set(first.map(p=>p.fig+p.riff)).size,3);
@@ -64,7 +64,7 @@ test('gliding figures move without jumps',()=>{
  }
 });
 test('all figures and riffs are used and no riff dominates',()=>{
- for(const genre of ['house','edm','techno']){
+ for(const genre of ['house','edm','techno','trap']){
   const n={},f={};let all=0;
   for(let seed=1;seed<=300;seed++)for(const p of plan([16,16],seed,genre)[0]){n[p.riff]=(n[p.riff]||0)+1;f[p.fig]=(f[p.fig]||0)+1;all++}
   assert.equal(Object.keys(n).length,Object.keys(D.dpRiffs).length);assert.equal(Object.keys(f).length,Object.keys(D.dpFigures).length);
@@ -115,5 +115,92 @@ test('every figure has a laser partner that returns finite directions',()=>{
  for(const id in D.dpFigures)for(const v of D.dpFigures[id].steps)for(const top of [true,false])for(let j=0;j<9;j++){
   const q=D.dpLasers[D.dpFigures[id].laser]({x:.6,s:1,k:j/4-1,j,top},v);
   assert.ok((Array.isArray(q)?q:q.at).every(Number.isFinite),id)
+ }
+});
+
+// ---------- half-time (Trap and Dubstep) ----------
+// Kick on 1 and off the beat, snare on 3 over a carpet of weaker onsets, hats in eighths, bass notes. grid 70 = counted at half speed.
+const KICKS=[[0,.75,2.5],[0,1.5,3.25,3.5]];
+function halfSong(bars,{bpm=142,grid=140,kicks=KICKS,roll=0,snareAt=2}={}){
+ const P=60/bpm,slow=grid===70,period=slow?2*P:P,n=8+bars,beats=Array.from({length:(slow?2:4)*n+9},(_,i)=>i*period),ev={kick:[],snare:[],hat:[],bass:[]};
+ for(let b=8;b<n;b++){
+  const t=q=>(4*b+q)*P;for(const q of kicks[b%kicks.length])ev.kick.push([t(q),.9]);ev.snare.push([t(snareAt)+.004,1]);
+  for(let k=0;k<8;k++){ev.hat.push([t(k/2),1]);if(k/2!==snareAt)ev.snare.push([t(k/2),.5])}
+  for(let k=0;k<roll;k++)ev.bass.push([t(4*k/roll),.8])
+ }
+ const list=k=>{const x=ev[k].sort((p,q)=>p[0]-q[0]);return {t:x.map(q=>q[0]),v:x.map(q=>q[1])}};
+ const f=slow?2:1,s={lab:'drop',b0:8/f,b1:n/f},plans=[],bar=Array.from({length:n/f+1},()=>({hi:.3,mid:.4,lo:.5,tension:.5,change:0})),fps=86,mid=Float32Array.from({length:Math.ceil((4*n+4)*P*fps)},(_,i)=>.35+.3*Math.sin(TAU*3*i/fps));
+ for(let i=s.b0;i<s.b1;i+=4)plans.push({role:'drop',part:0,hero:true,mood:{heat:.8},c:{i,end:i+4,s,idx:plans.length,mark:String(i),edited:{},direction:{why:''}}});
+ return [{beats,period,context:{bars:bar},env:{fps,mid},hits:{sync:list('kick'),snare:list('snare'),bass:list('bass')},hats:list('hat')},plans,s,ev]
+}
+const TAU=Math.PI*2;
+// The real rig: 8 back, 10 floor, 14 ring, 6 outer lamps
+const rig=[...heads.map((h,i)=>({...h,i})),...[-15,-13,-11,11,13,15].map((x,i)=>({type:'outer',i,ang:0,up:true,x:Math.sign(x)*.9,rank:i%3,o:{x,y:1,z:0}}))];
+const flowAt=(a,t)=>{const k=a.hits.sync.t,i=k.findLastIndex(x=>x<=t);return {gap:(k[i+1]??t)-(k[i]??t),seq:Math.max(0,i),run:false}};
+test('half-time is heard at 140 and at 70 BPM, straight music is not',()=>{
+ for(const grid of [140,70])for(const snareAt of grid===70?[2]:[2,1,3]){const [a,,s]=halfSong(8,{grid,snareAt}),m=D.dpHalfTime(a,s);assert.ok(m?.half,grid+' '+snareAt);assert.equal(m.slow,grid===70);assert.equal(m.bigSnare.filter(Boolean).length,8)}
+ const [a,p]=song([16]);assert.equal(D.dpHalfTime(a,p[0].c.s),null);
+ for(const x of D.dpPlan(...halfSong(16).slice(0,2),5,'edm'))assert.ok(x.riff in D.dpRiffs,'andere Genres bleiben gleich')
+});
+test('half-time drops use their own riffs, change every four bars and use all of them',()=>{
+ const n={};for(let seed=1;seed<=200;seed++){
+  const [a,p]=halfSong(16),pics=D.dpPlan(a,p,seed,'trap');assert.equal(pics.length,4);
+  pics.forEach((x,i)=>{assert.ok(x.riff in D.dpHalf);n[x.riff]=(n[x.riff]||0)+1;if(i)assert.ok(x.fig!==pics[i-1].fig||x.riff!==pics[i-1].riff)})
+ }
+ assert.equal(Object.keys(n).length,Object.keys(D.dpHalf).length,JSON.stringify(n));assert.ok(Math.max(...Object.values(n))<.35*800,JSON.stringify(n))
+});
+test('a drop that turns from half-time into a straight beat changes its riffs there',()=>{
+ const [a,p,s]=halfSong(16);const cut=a.beats[4*(s.b0+8)]-.05,late=t=>t>cut;
+ const only=(h,list)=>{const x=h.t.map((t,i)=>[t,h.v[i]]).filter(q=>!late(q[0])).concat(list).sort((q,r)=>q[0]-r[0]);h.t=x.map(q=>q[0]);h.v=x.map(q=>q[1])},rest=a.beats.map((t,i)=>[t,i]).filter(q=>late(q[0]));
+ only(a.hits.sync,rest.map(q=>[q[0],1]));only(a.hits.snare,rest.filter(q=>q[1]%2).map(q=>[q[0],1]));
+ const runs=D.dpHalfRuns(a,s);assert.deepEqual([...runs.map(r=>r.half)],[true,false]);assert.equal(runs[1].b0,s.b0+8);
+ for(let seed=1;seed<=30;seed++)for(const x of D.dpPlan(a,p,seed,'trap'))assert.ok(x.riff in (x.from<8?D.dpHalf:D.dpRiffs),x.from+' '+x.riff)
+});
+test('the six zones are equal parts of the rig',()=>{
+ const n=[0,0,0,0,0,0];for(const h of rig)n[D.dpZone(h)]++;assert.ok(Math.max(...n)<=9&&Math.min(...n)>=4,n+'')
+});
+test('the snare lights the whole rig and it is dark in between',()=>{
+ for(let seed=1;seed<=12;seed++){
+  const [a,p,,ev]=halfSong(16),pics=D.dpPlan(a,p,seed,'trap');
+  for(const plan of p){const c=plan.c,x=c.direction.sys;
+   for(const [t,v] of ev.snare.filter(q=>q[1]===1&&q[0]>=a.beats[4*c.i]&&q[0]<a.beats[4*c.end]-4*a.period)){
+    const at=u=>{const l=D.play(a,{c,flow:flowAt(a,u)},rig,u)[1];return l.reduce((s,q)=>s+q,0)/l.length},hit=at(t+.03),before=at(t-.06);
+    if(!D.dpHalf[x.riff].solo)assert.ok(hit>.55,seed+' '+x.riff+' '+hit);
+    if(['slam','empty','beamrun'].includes(x.riff))assert.ok(before<.3*hit,seed+' '+x.riff+' '+before)
+   }}
+ }
+});
+test('never more than three flashes of the rig in one second, however fast the music is',()=>{
+ for(const o of [{},{roll:16},{bpm:150,kicks:[[0,.5,1,1.5,2.5,3,3.5]],roll:32},{bpm:175,kicks:[[0,.25,.5,.75,1,1.25,1.5,1.75,2.25,2.5,2.75,3,3.25,3.5,3.75]],roll:16}])for(let seed=1;seed<=10;seed++){
+  const [a,p]=halfSong(16,o);if(seed>5){a.context.bars.forEach((b,i)=>{b.change=i%2?.2:0});a.hits.sync.t=a.hits.sync.t.map(t=>t+(seed-5)*.04)}D.dpPlan(a,p,seed,'trap');const flashes=[];let lo=9,hi=0,up=false;
+  for(const plan of p){const c=plan.c;
+   for(let t=a.beats[4*c.i];t<a.beats[4*c.end];t+=1/60){
+    const l=D.play(a,{c,flow:flowAt(a,t)},rig,t)[1],v=l.reduce((s,q)=>s+q,0)/l.length;assert.ok(v>=0&&v<=1.18);
+    if(!up){lo=Math.min(lo,v);if(v>lo+.25){up=true;hi=v;flashes.push([t,c.direction.sys.riff])}}else{hi=Math.max(hi,v);if(v<hi-.25){up=false;lo=v}}
+   }}
+  for(const [t,riff] of flashes){const n=flashes.filter(q=>q[0]>=t&&q[0]<t+.98).length;assert.ok(n<=3,JSON.stringify(o)+' '+seed+' '+riff+' '+n+' ab '+t.toFixed(2))}
+ }
+});
+// The real laser emitters: six above, six below, nine beams each
+const emitters=[...[-10.6,-6.4,-2.2,2.2,6.4,10.6].map(x=>({p:{x,y:10,z:-13},top:true})),...[-9.4,-5.6,5.6,9.4,-11.4,11.4].map(x=>({p:{x,y:.95,z:-11.6},top:false}))];
+const lasers=(a,c,t)=>{const x=D.play(a,{c,flow:flowAt(a,t)},rig.slice(0,1),t)[0],o=[];for(const e of emitters)for(let j=0;j<9;j++){const ray={};ray.on=D.dpLaserRay(x,ray,e,j,e.top);o.push(ray)}return o};
+test('lasers in a half-time drop are fast, open on the snare and never flicker as a whole',()=>{
+ for(const grid of [140,70])for(let seed=1;seed<=12;seed++){
+  const [a,p,,ev]=halfSong(16,{grid,roll:16});D.dpPlan(a,p,seed,'trap');let way=0,time=0,last=null,lo=9,hi=0,up=false;const flashes=[];
+  for(const {c} of p){assert.equal(c.direction.sys.race.length,2);for(let t=a.beats[4*c.i];t<a.beats[4*c.end];t+=1/60){
+   const l=lasers(a,c,t),v=l.reduce((s,q)=>s+q.on,0)/30;assert.ok(l.filter(q=>q.on>0).length<=30);assert.ok(l.every(q=>Number.isFinite(q.yaw+q.el)&&q.on>=0&&q.on<=1));
+   if(last){way+=l.reduce((s,q,i)=>s+Math.hypot(q.yaw-last[i].yaw,q.el-last[i].el),0)/l.length;time+=1/60}last=l;
+   if(!up){lo=Math.min(lo,v);if(v>lo+.25){up=true;hi=v;flashes.push(t)}}else{hi=Math.max(hi,v);if(v<hi-.25){up=false;lo=v}}
+  }}
+  assert.ok(way/time>2,seed+' '+way/time);for(const t of flashes)assert.ok(flashes.filter(q=>q>=t&&q<t+.98).length<=3,seed+' '+t);
+  for(const {c} of p)for(const [t] of ev.snare.filter(q=>q[1]===1&&q[0]>a.beats[4*c.i]&&q[0]<a.beats[4*c.end]-4*a.period)){
+   const on=u=>lasers(a,c,u).reduce((s,q)=>s+q.on,0)/30;assert.ok(on(t+.03)>.6&&on(t-.04)<.05,seed+' '+on(t+.03)+' '+on(t-.04))
+  }
+ }
+});
+test('fast lasers belong to Trap and Dubstep and move without jumps when the speed changes',()=>{
+ for(const genre of ['house','edm','techno'])for(const x of plan([16],5,genre)[0])assert.equal(x.race,undefined);
+ for(const id in D.dpRaces)for(const top of [true,false])for(const x of [-.9,.2])for(let q=0;q<3;q++){
+  const e={x,n:x<0?0:3,s:Math.sign(x),k:.5,j:6,top},[p,r]=[D.dpRaces[id].ray(e,q),D.dpRaces[id].ray(e,q+1)];assert.ok(Math.abs(p[0]-r[0])+Math.abs(p[1]-r[1])+Math.abs(p[2]-r[2])<1e-6,id)
  }
 });

@@ -34,7 +34,7 @@ const rig=[['floor',10],['ring',14],['back',8],['outer',6]].flatMap(([type,n])=>
  const ang=type==='back'?0:type==='outer'?[-2.12,-1.6,-1.08,1.08,1.6,2.12][i]:(i+.5)/n*Math.PI*2,x=type==='back'?i/7*2-1:Math.sin(ang);
  return {type,i,ang,x,f:i/n,rank:Math.min(i,n-1-i),o:{x:x*8}}
 }));
-const seeds=Array.from({length:40},(_,i)=>i*7919+3),genres=['house','edm','techno'];
+const seeds=Array.from({length:40},(_,i)=>i*7919+3),genres=['house','edm','techno','trap'];
 
 test('same seed gives the same show, another seed gives another show',()=>{
  const a=track();

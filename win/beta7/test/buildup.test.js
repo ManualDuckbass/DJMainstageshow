@@ -100,7 +100,7 @@ test('a louder but not denser break is no build-up',()=>{
 });
 test('drop cue: blackout one or two beats ahead, drop on the confirmed kick',()=>{
  const a=analysed();
- for(const [genre,beats] of [['house',1],['techno',2]])for(const late of [0,.018]){
+ for(const [genre,beats] of [['house',1],['techno',2],['trap',2]])for(const late of [0,.018]){
   const at=S.beats[80]+late,p=B.buPlan(a,{bar:20},at,{lab:'build',b0:12},0,genre);
   assert.equal(p.bars,8);near(p.dark,S.beats[80-beats],1e-9);assert.equal(p.at,at);assert.equal(p.confirmed,true);assert.ok(p.pulses.every(x=>x.time<p.dark))
  }
