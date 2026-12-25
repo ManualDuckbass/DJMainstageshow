@@ -1,0 +1,28 @@
+# Trap and Dubstep: own listening. dub.js runs only when this genre is chosen while a track is loaded.
+change('function rhythmMap(a){',Path('dub.js').read_text()+'\nfunction rhythmMap(a){')
+change('async function analyze(ab, durHint, P, entry=null) {','async function analyze(ab, durHint, P, entry=null, dub=false) {')
+change('const jump=dur>420||entry?null:tpBeats(on,fps,dur,rb,level);','''const ears=dub?{fps,low:Array.from(lowR),sn:Array.from(snR),high:Array.from(highR)}:null;
+  const jump=dur>420||entry?null:tpBeats(on,fps,dur,rb,level,dub?(b,l)=>dubDown(dubBeats(ears,b,dur))??tpDown(b,l):tpDown);''')
+change('  const diffs = []; for (let i = 1; i < beats.length; i++) diffs.push','''  if(dub&&!jump&&!box?.beats&&dur<=420&&60/rb<dubConfig.slow){
+   const g=dubGrid(ears,on,rb,dur,beats);
+   if(g){const own=g.beats.filter(t=>t<dur),first=dubDown(dubBeats(ears,own,dur))??tpDown(own,level);beats=g.beats;box={beats:g.beats.slice(),first,bpm:g.bpm,dub:true}}
+  }
+  const diffs = []; for (let i = 1; i < beats.length; i++) diffs.push''')
+change("  P(.97, 'Tonart und Farben …'); await tick();","""  const heard=dub&&dur<=420&&Pm<dubConfig.slow?dubListen(ears,beats,nbar,dur):null;
+  if(heard?.lab&&!entry?.show)heard.lab.forEach((x,k)=>lab[k]=x);
+  P(.97, 'Tonart und Farben …'); await tick();""")
+change('hits, roll, hats, tone, env: {fps,','hits, roll, hats, tone, ...(heard?{dub:{half:heard.half}}:null), env: {fps,')
+change("const result=await analyze(bytes,dur,progress,j.box);","const result=await analyze(bytes,dur,progress,j.box,!!j.dub);")
+change("key='analysis.v4:flow:'+","key='analysis.v4:flow:'+(j.dub?'dub1:':'')+")
+
+# Which listening a track gets. Drafts of older versions with own changes keep theirs.
+change("    const res=await rawAnalysis(bytes,dur,j);checkJob(j);","    j.dub=j.show?!!j.show.dub:!demoFile&&(j.dub??dubWanted(audioId,j));\n    const res=await rawAnalysis(bytes,dur,j);checkJob(j);")
+change("    res.id=audioId;\n","    res.trap=!!j.dub;if(j.dub&&!j.show){audioId+='-dub1';if(!readLocal('ms-show-v2:'+audioId,null))genre='trap'}\n    res.id=audioId;\n")
+change("(A.box?.beats&&!A.box.show?","(A.box?.beats&&!A.box.show&&!A.box.dub?")
+change('function prependBeats(n) { if (!n) return;','function prependBeats(n) { if (!n) return; if(A.dub)A.dub=null;')
+# Sets over seven minutes keep the usual listening and the AI grid. No AI run and no AI grid for this listening. An edited older draft stays, with a hint how to get the new show.
+change("&&$('autoAI').checked)await inferJob(blob,j);","&&$('autoAI').checked&&!(await dubFirst(blob,j)&&dur<=420))await inferJob(blob,j);")
+change("    if(j.grid){\n","    if(j.grid&&!(j.dub&&dur<=420)){\n")
+change("    if(j.invalid)toast(","    if(res.dub&&!j.show)toast('Dubstep-Analyse aktiv · '+Math.round(res.bpm)+' BPM · '+res.drops.length+(res.drops.length===1?' Drop':' Drops'),3500);\n    else if(j.kept)toast('Dein bearbeiteter Showplan bleibt. Für die neue Dubstep-Analyse oben noch einmal auf „Trap/Dubstep“ klicken.',7000);\n    else if(j.invalid)toast(")
+# Changing between Trap/Dubstep and another genre needs the other analysis. The second time it comes from the cache.
+change('function setGenre(v){\n if(!stylesByGenre[v])return;','function setGenre(v){\n if(!stylesByGenre[v])return;\n if(dubReload(v))return;')

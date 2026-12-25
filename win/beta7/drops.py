@@ -23,7 +23,12 @@ change('if (S.dropT < .1) st = .9;',"if(dir?.sys){const q=dpAll[dir.sys.sys.riff
 # Half-time drops: strobes only on the snare, together with the whole rig
 change("  if(liveProgram&&liveProgram.strobe!=='auto')st=","  if(dir?.sys?.f.half&&dir.sys.stage>1&&(!dpHarpOn(dir.sys)||dpAnswer(dir.sys.sys,dir.sys.b))&&!dir.bridge?.pre&&FX.strobe)st=live*GAIN*dropConfig.half.strobe*dir.sys.f.snare;\n  if(liveProgram&&liveProgram.strobe!=='auto')st=")
 # The laser row for half-time drops: ten small projectors on the floor behind the desk, one thick beam each
-change("for (const e of EMIT) { box(.42, .2, .5, blackMetal,","for (let n = 0; n < 10; n++) EMIT.push({p: V((n - 4.5) * 2.3, .42, -10.4), yaw: 0, top: false, row: n});\nfor (const e of EMIT) { box(.42, .2, .5, blackMetal,")
+change("for (const e of EMIT) { box(.42, .2, .5, blackMetal,","for (let n = 0; n < 10; n++) EMIT.push({p: V((n - 4.5) * 2.3, .42, -10.4), yaw: 0, top: false, row: n});\nconst rowParts = [], rowSolid = []; let rowOn = null;\nfor (const e of EMIT) { if (e.row !== undefined) continue; box(.42, .2, .5, blackMetal,")
+# Their boxes belong to Trap/Dubstep. In every other genre the stage has none, and no light is stopped by them.
+change("const LPB = 9, LN = EMIT.length * LPB;","for (const e of EMIT) if (e.row !== undefined) rowParts.push(box(.42, .2, .5, blackMetal, e.p.x, e.p.y, e.p.z - .27, e.yaw), box(.5, e.p.y - .1, .5, caseMat, e.p.x, (e.p.y - .1) / 2, e.p.z - .27, e.yaw));\nconst LPB = 9, LN = EMIT.length * LPB;")
+change("for (const p of EMIT) sBall(p.p.x, p.p.y, p.p.z - .3, .26);","for (const p of EMIT) { sBall(p.p.x, p.p.y, p.p.z - .3, .26); if (p.row !== undefined) rowSolid.push(SOLID.at(-1)); }\nfunction rowStage(on) { if (rowOn === on) return; rowOn = on; for (const m of rowParts) m.visible = on; for (const q of rowSolid) q.off = !on; }")
+change("    if (big && !q.big) continue;","    if (q.off || big && !q.big) continue;")
+change("  showT += dt; frameTime=","  rowStage(genre==='trap');showT += dt; frameTime=")
 change('const aStart = dyn(LN, 3), aEnd = dyn(LN, 3), aCol = dyn(LN, 4);','const aStart = dyn(LN, 3), aEnd = dyn(LN, 3), aCol = dyn(LN, 4), aWide = dyn(LN, 1); lGeo.setAttribute(\'aWide\', aWide); const rowColour = new THREE.Color();')
 change('attribute vec3 aStart,aEnd; attribute vec4 aCol;','attribute vec3 aStart,aEnd; attribute vec4 aCol; attribute float aWide;')
 change('float w=max(.026,dc*uPx*2.85);','float w=max(.026,dc*uPx*2.85)*(1.+aWide);')

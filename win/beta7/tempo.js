@@ -64,13 +64,14 @@ function tpDown(beats,level){
  const share=x=>{const s=x.reduce((p,q)=>p+q,0)||1;return x.map(v=>v/s)},p=share(turn),q=share(rise),all=p.map((v,o)=>v+q[o]);
  return all.indexOf(Math.max(...all))
 }
-function tpBeats(on,fps,dur,bpm,level){
+// down = how the first beat of the bar is found, by default from the loudness of the beats
+function tpBeats(on,fps,dur,bpm,level,down1=tpDown){
  const parts=tpParts(on,fps,bpm);if(!parts)return null;
  const out=[];let bar=0,first=0; // position in the bar of the next beat
  parts.forEach((part,i)=>{
   const f=tpFit(on,fps,part),from=i?part.from:0,to=i===parts.length-1?dur+f.period:part.to,own=[];
   for(let k=Math.ceil((from-f.start)/f.period-1e-6);f.start+k*f.period<to;k++)own.push(f.start+k*f.period);
-  const down=tpDown(own.filter(t=>t<dur),level);
+  const down=down1(own.filter(t=>t<dur),level);
   if(out.length){
    // Beats between two passages: the count brings the bars together, the length changes evenly.
    const last=out.at(-1),prev=last-out.at(-2),gap=own[0]-last,want=((4-down)%4-bar+4)%4; // beats missing until own[0]

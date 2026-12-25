@@ -261,9 +261,16 @@ function dpHalfTime(a,s,force=false){
  moves.sort((x,y)=>x-y);
  return {half:true,slow,moves,big:big.map(x=>x[0]),bigSnare:big.map(x=>x[1]),step,hats,hatShare:on/(4*bars*grid),wobble:n>2*bars?depth/n:0}
 }
+// The listening for this genre already knows which bars are in half-time.
+function dpHeardRuns(a,s){
+ const runs=[];for(let i=s.b0;i<s.b1;i++){const half=!!a.dub.half[i],r=runs.at(-1);if(r&&r.half===half)r.b1=i+1;else runs.push({b0:i,b1:i+1,half})}
+ for(let i=0;i<runs.length&&runs.length>1;i++)if(runs[i].b1-runs[i].b0<4){const k=i?i-1:1;runs[k]={...runs[k],b0:Math.min(runs[k].b0,runs[i].b0),b1:Math.max(runs[k].b1,runs[i].b1)};runs.splice(i--,1)}
+ return runs.map(r=>({...r,hits:{...dpInstruments(a,r),...(r.half?dpHalfTime(a,r,true):null)}}))
+}
 // A section may start in half-time and turn into a straight beat, so every four bars are heard on their own.
 function dpHalfRuns(a,s,force=false){
  if(force)return [{b0:s.b0,b1:s.b1,half:true,hits:{...dpInstruments(a,s),...dpHalfTime(a,s,true)}}];
+ if(a.dub?.half&&s.lab==='drop'&&a.period<=dropConfig.half.slow)return dpHeardRuns(a,s);
  const runs=[];
  for(let i=s.b0;i<s.b1;i+=4){
   const end=s.b1-i<6?s.b1:i+4,half=!!dpHalfTime(a,{b0:i,b1:end}),r=runs.at(-1);
