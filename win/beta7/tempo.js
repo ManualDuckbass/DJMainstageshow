@@ -224,6 +224,33 @@ function tpSteady(on,punch,fps,dur,bpm,beats){
  return {beats:out,bpm:f.bpm}
 }
 // A drop whose first bar is much weaker than the next ones starts one bar later.
-function tpPickup(lab,level){
- for(let k=1;k+3<lab.length;k++)if(lab[k]==='drop'&&lab[k-1]!=='drop'&&lab[k+2]==='drop'&&level(k)<.7*Math.min(level(k+1),level(k+2)))lab[k]='build'
+function tpPickup(lab,level,bass=null){
+ for(let k=1;k+3<lab.length;k++)if(lab[k]==='drop'&&lab[k-1]!=='drop'&&lab[k+2]==='drop'&&(level(k)<.7*Math.min(level(k+1),level(k+2))||bass&&bass(k)<.62*Math.min(bass(k+1),bass(k+2))))lab[k]='build'
+}
+/* Where the way up to a drop begins. Producers take the bass away for it, so the lead-in is the run of bars with
+   clearly less low end than the drop. Inside it the build-up starts where the picture of the sound changes most,
+   and eight bars are the usual length. f = energy per bar {low,mid,high,roll}, lab = one label per bar. */
+const leadConfig={bass:.66,most:16,lengths:{4:0,8:.35,16:-.35},whole:.2,short:4};
+function tpLead(lab,f){
+ const q=leadConfig,n=lab.length,top=a=>Array.from(a).sort((x,y)=>x-y)[Math.floor(.95*n)]||1e-9,rows=[f.low,f.mid,f.high,f.roll].map(a=>{const m=top(a);return Array.from(a,v=>v/m)});
+ const mean=(a,l,r)=>{l=Math.max(0,l);r=Math.min(n,r);let s=0;for(let i=l;i<r;i++)s+=a[i];return r>l?s/(r-l):0};
+ const turn=k=>k<2?0:rows.reduce((s,a)=>s+(mean(a,k,k+2)-mean(a,k-2,k))**2,0)**.5;
+ for(let to=1;to<n;to++){
+  if(lab[to]!=='drop'||lab[to-1]==='drop')continue;
+  let free=0;while(free<to&&lab[to-1-free]!=='drop')free++;
+  const bass=mean(rows[0],to,to+4),quiet=k=>k>=0&&rows[0][k]<q.bass*bass;
+  let lead=0;while(lead<Math.min(free,q.most)&&(quiet(to-1-lead)||lead&&quiet(to-2-lead)))lead++;
+  let had=0;while(had<free&&lab[to-1-had]==='build')had++;
+  if(had>=q.short)lead=Math.max(lead,Math.min(had,q.most));
+  // A jump without a lead-in still gets a short announcement
+  let best=Math.min(free,q.short),score=-1;
+  if(lead>=2){
+   const c=Object.entries(q.lengths).map(([k,v])=>[+k,v]).filter(([k])=>k<=lead);if(lead<q.most&&!(lead in q.lengths))c.push([lead,q.whole]);
+   const all=c.map(([k])=>turn(to-k)),m=Math.max(...all)||1;c.forEach(([k,v],i)=>{const x=all[i]/m+v;if(x>score){score=x;best=k}})
+  }
+  if(best<2)continue;
+  const calm=had>best?lab[to-had-1]&&lab[to-had-1]!=='drop'&&lab[to-had-1]!=='intro'?lab[to-had-1]:'break':'';
+  for(let k=to-had;k<to-best;k++)lab[k]=calm;
+  for(let k=to-best;k<to;k++)lab[k]='build'
+ }
 }

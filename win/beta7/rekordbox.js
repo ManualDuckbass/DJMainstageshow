@@ -7,6 +7,7 @@ const rbConfig={
  offset:.1,real:.065,    // offsets that are tried, largest one that a decoder can cause (seconds)
  window:12,clear:1.25,   // seconds that are judged at once, how much stronger the hits on the beat must be than beside it
  share:.65,half:2,own:.7, // share of these windows, punch on the off-beat against the beat that proves a wrong grid, punch against our own grid
+ tempo:.006,trust:4,     // two grids of the same tempo (share), there it takes this much more punch on the off-beat to doubt the DJ
  near:.02,kicks:8,       // a kick near the grid (seconds), fewest of them that set the offset exactly
  late:.005,same:.012,    // our kick times lie this much behind a grid set by hand, smaller offsets are not real
  cueBars:2               // a cue moves a section edge at most two bars
@@ -75,7 +76,10 @@ function rbFit(entry,dur,ears){
  const usual=mid(rows.map(r=>r[0]+r[4])),loud=rows.filter(r=>r[0]+r[4]>.2*usual),fine=loud.filter(r=>r[0]>q.clear*mid([r[1],r[2],r[3],r[5],r[6],r[7]])),share=loud.length?fine.length/loud.length:0;
  let beat=0,half=0;for(let b=0;b+1<t.length;b++){beat+=punch[Math.round((t[b]+shift)*fps)]||0;half+=punch[Math.round((t[b]+shift+(t[b+1]-t[b])/2)*fps)]||0}
  const held=x=>x.reduce((s,t)=>s+(punch[Math.round(t*fps)]||0),0)/x.length;
- if(share<q.share||half>q.half*beat||Math.abs(shift)>q.real||held(t.map(x=>x+shift))<q.own*held(ears.own))return {why:'Das Raster passt nicht zum Song.',share};
+ // At the same tempo the two grids can only disagree about the place in the beat. There the DJ is right: with a loud
+ // off-beat bass or in drum and bass our own ears are wrong far more often than a grid that somebody mixes with.
+ const beatOf=x=>mid(x.slice(1).map((v,i)=>v-x[i])),ratio=beatOf(t)/beatOf(Array.from(ears.own)),same=[.5,1,2].some(r=>Math.abs(ratio/r-1)<q.tempo);
+ if(share<q.share||half>(same?q.trust:q.half)*beat||Math.abs(shift)>q.real||!same&&held(t.map(x=>x+shift))<q.own*held(ears.own))return {why:'Das Raster passt nicht zum Song.',share};
  // The attack of the kicks is known to a millisecond, the onsets only to a frame.
  const near=[];let i=0;for(const k of ears.kicks(t.map(x=>x+shift))){while(i+1<t.length&&Math.abs(t[i+1]+shift-k)<=Math.abs(t[i]+shift-k))i++;const d=k-t[i];if(Math.abs(d-shift)<.03)near.push(d)}
  let offset=shift;if(near.length>=q.kicks){const m=mid(near),close=near.filter(d=>Math.abs(d-m)<q.near);if(close.length>=q.kicks)offset=mid(close)-q.late}
