@@ -49,3 +49,7 @@ test('no exact tempo or no drop: the usual analysis stays',()=>{
  assert.equal(D.dubGrid(s.env,on,s.bpm,s.dur,beats),null);
  const quiet=song([['break',32]]);assert.equal(D.dubLabels(D.dubBeats(quiet.env,Array.from({length:128},(_,i)=>i*quiet.P),quiet.dur),32)?.includes('drop')??false,false)
 });
+test('a clip that begins with the drop has a drop, a whole song never one on its first bar',()=>{
+ const listen=s=>plain(D.dubListen(s.env,Array.from({length:s.bars*4},(_,i)=>i*s.P),s.bars,s.dur)?.lab??[]);
+ assert.ok(listen(song([['drop',16]])).every(l=>l==='drop'));assert.equal(listen(song([['drop',8],['break',12],['build',4],['drop',16],['outro',4]]))[0]==='drop',false)
+});
