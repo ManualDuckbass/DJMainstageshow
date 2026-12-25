@@ -106,15 +106,15 @@ static void finishSave(bool choose){
  LPWSTR file=nullptr;job.a->get_ResultFilePath(&file);
  wchar_t dst[4096]={};
  if(file){lstrcpynW(dst,file,4096);}CoTaskMemFree(file);
- bool webm=!_wcsicmp(PathFindExtensionW(dst),L".webm");
+ bool webm=!_wcsicmp(PathFindExtensionW(dst),L".webm"),show=!_wcsicmp(PathFindExtensionW(dst),L".mainstage");
  OPENFILENAMEW dialog={sizeof(dialog)};dialog.hwndOwner=root;dialog.lpstrFile=dst;dialog.nMaxFile=4096;
- dialog.lpstrTitle=L"Lightshow speichern";dialog.lpstrDefExt=webm?L"webm":L"mp4";
- dialog.lpstrFilter=webm?L"WebM-Video (*.webm)\0*.webm\0":L"MP4-Video (*.mp4)\0*.mp4\0";
+ dialog.lpstrTitle=L"Lightshow speichern";dialog.lpstrDefExt=show?L"mainstage":webm?L"webm":L"mp4";
+ dialog.lpstrFilter=show?L"Mainstage-Show (*.mainstage)\0*.mainstage\0":webm?L"WebM-Video (*.webm)\0*.webm\0":L"MP4-Video (*.mp4)\0*.mp4\0";
  dialog.Flags=OFN_OVERWRITEPROMPT|OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST|OFN_EXPLORER;
  BOOL picked=choose&&GetSaveFileNameW(&dialog);
  // An unreachable download folder or an odd name closes the dialog at once. Ask again without a folder.
  if(choose&&!picked&&CommDlgExtendedError()){
-   lstrcpynW(dst,webm?L"Mainstage - Lightshow.webm":L"Mainstage - Lightshow.mp4",4096);
+   lstrcpynW(dst,show?L"Mainstage - Show.mainstage":webm?L"Mainstage - Lightshow.webm":L"Mainstage - Lightshow.mp4",4096);
    picked=GetSaveFileNameW(&dialog);
  }
  if(picked)job.a->put_ResultFilePath(dst);

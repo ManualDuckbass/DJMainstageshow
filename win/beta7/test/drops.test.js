@@ -218,3 +218,13 @@ test('fast lasers belong to Trap and Dubstep and move without jumps when the spe
   const e={x,n:x<0?0:3,s:Math.sign(x),k:.5,j:6,top},[p,r]=[D.dpRaces[id].ray(e,q),D.dpRaces[id].ray(e,q+1)];assert.ok(Math.abs(p[0]-r[0])+Math.abs(p[1]-r[1])+Math.abs(p[2]-r[2])<1e-6,id)
  }
 });
+test('half-time by hand: a loud kick click on 1 hides the snare, the setting brings it back',()=>{
+ const [a,p,s]=halfSong(16),sn=a.hits.snare,at=[];for(let i=s.b0;i<s.b1;i++)at.push(a.beats[4*i]);
+ const all=[...sn.t].map((t,i)=>[t,sn.v?.[i]??1]).concat(at.map(t=>[t,1])).sort((x,y)=>x[0]-y[0]);sn.t=all.map(x=>x[0]);sn.v=all.map(x=>x[1]);
+ assert.equal(D.dpHalfTime(a,s),null);
+ const m=D.dpHalfTime(a,s,true);assert.ok(m.half);
+ for(let i=s.b0;i<s.b1;i++){const k=m.big.findIndex(t=>Math.abs(t-a.beats[4*i+2])<.05);assert.ok(k>=0&&m.bigSnare[k],'Snare auf der 3')}
+ for(let i=1;i<m.big.length;i++)assert.ok(m.big[i]-m.big[i-1]>=D.dropConfig.half.space-1e-9);
+ for(const x of D.dpPlan(a,p,5,'trap',undefined,'half')){assert.ok(x.hits.half);assert.ok(x.harp)}
+ for(const x of D.dpPlan(a,p,5,'edm',undefined,'half'))assert.ok(x.riff in D.dpRiffs,'andere Genres bleiben gleich')
+});

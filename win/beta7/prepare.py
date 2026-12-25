@@ -177,6 +177,8 @@ exec(Path('drops.py').read_text())
 exec(Path('rekordbox.py').read_text())
 # --- second window with scenes ---
 exec(Path('pult.py').read_text())
+# --- show file ---
+exec(Path('showfile.py').read_text())
 # --- export ---
 exec(Path('export.py').read_text())
 # beams are hottest where they leave the lens

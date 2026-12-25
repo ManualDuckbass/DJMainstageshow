@@ -231,18 +231,19 @@ function dpInstruments(a,s){
 }
 // Half-time: one beat of the bar carries a snare that is clearly stronger than everything else there.
 // Null when the section is straight, then the usual riffs play. Only measured hits are used.
-function dpHalfTime(a,s){
+// force = set by hand: the snare is on 3, however loud the kick clicks on 1.
+function dpHalfTime(a,s,force=false){
  const C=dropConfig.half,q=a.hits.snare,from=(a.beats[4*s.b0]??0)-.05,to=(a.beats[4*s.b1]??a.beats.at(-1))-.05,p=a.period,slow=p>C.slow,bars=Math.max(1,s.b1-s.b0);
  const cut=h=>{const i=lowerHit(h?.t||[],from),j=lowerHit(h?.t||[],to),x=[];for(let k=i;k<j;k++)x.push([h.t[k],h.v?.[k]??1]);return x};
  const snare=cut(q),power=[0,0,0,0];
  for(let i=s.b0;i<s.b1;i++)for(let k=0;k<4;k++){const t=a.beats[4*i+k];let v=0;for(const x of snare)if(Math.abs(x[0]-t)<.12*p)v=Math.max(v,x[1]);power[k]+=v/bars}
  const score=slow?[power[1]+power[3],power[0]+power[2]].map(x=>x/2):power,sorted=[...score].sort((x,y)=>y-x);
- const top=score.indexOf(sorted[0]),onKick=k=>{let n=0;for(let i=s.b0;i<s.b1;i++)if(dpNear(a.hits.sync.t,a.beats[4*i+k],.12*p))n++;return n/bars};
+ const top=force?(slow?0:2):score.indexOf(sorted[0]),level=score[top],onKick=k=>{let n=0;for(let i=s.b0;i<s.b1;i++)if(dpNear(a.hits.sync.t,a.beats[4*i+k],.12*p))n++;return n/bars};
  const lead=!slow&&onKick(top)<.3&&onKick((top+2)%4)>=.5?C.sure:C.lead;
- if(sorted[0]<.3||sorted[0]<lead*sorted[1])return null;
+ if(!force&&(sorted[0]<.3||sorted[0]<lead*sorted[1]))return null;
  // Bright synths look like snares. Only a hit on the snare beat is one, other strong hits join the fast ones.
  const close=(list,t,w)=>dpNear(list,t,w),backs=[];for(let i=s.b0;i<s.b1;i++)for(const k of slow?[1-top,3-top]:[top])backs.push(a.beats[4*i+k]);
- const loud=snare.filter(x=>x[1]>=C.strong*sorted[0]).map(x=>x[0]),hard=loud.filter(t=>close(backs,t,.12*p));
+ const loud=snare.filter(x=>x[1]>=C.strong*level).map(x=>x[0]),hard=loud.filter(t=>close(backs,t,.12*p));
  const kicks=cut(a.hits.sync).map(x=>x[0]).filter(t=>!close(hard,t,.07)),big=[];
  // The whole rig: snares first, then every kick that leaves enough room.
  const room=(t,w)=>big.every(x=>Math.abs(x[0]-t)>=w);
@@ -261,7 +262,8 @@ function dpHalfTime(a,s){
  return {half:true,slow,moves,big:big.map(x=>x[0]),bigSnare:big.map(x=>x[1]),step,hats,hatShare:on/(4*bars*grid),wobble:n>2*bars?depth/n:0}
 }
 // A section may start in half-time and turn into a straight beat, so every four bars are heard on their own.
-function dpHalfRuns(a,s){
+function dpHalfRuns(a,s,force=false){
+ if(force)return [{b0:s.b0,b1:s.b1,half:true,hits:{...dpInstruments(a,s),...dpHalfTime(a,s,true)}}];
  const runs=[];
  for(let i=s.b0;i<s.b1;i+=4){
   const end=s.b1-i<6?s.b1:i+4,half=!!dpHalfTime(a,{b0:i,b1:end}),r=runs.at(-1);
@@ -299,7 +301,7 @@ function dpListen(a,s,hero){
  }
  return {lift,news,fills,stage}
 }
-function dpPlan(a,plans,seed,genre,variations){
+function dpPlan(a,plans,seed,genre,variations,feel=''){
  const used={riff:[],fig:[]},opened={riff:new Set(),fig:new Set()},taste=dropConfig.taste[genre]||{};
  const heard=new Map(),pictures=[];let pic=null,part=null;
  // 1 = fresh. The last pictures weigh most.
@@ -307,7 +309,7 @@ function dpPlan(a,plans,seed,genre,variations){
  for(const plan of plans){
   const c=plan.c,d=c.direction,drop=plan.role==='drop';if(!d||!drop&&plan.role!=='groove'){pic=null;continue}
   if(plan.part!==part){part=plan.part;opened.riff.clear();opened.fig.clear()}
-  if(!heard.has(c.s))heard.set(c.s,{runs:genre==='trap'?dpHalfRuns(a,c.s):[{b1:1/0,hits:dpInstruments(a,c.s)}],ear:dpListen(a,c.s,plan.hero||!!plan.drop?.hero)});
+  if(!heard.has(c.s))heard.set(c.s,{runs:genre==='trap'?dpHalfRuns(a,c.s,feel==='half'&&drop):[{b1:1/0,hits:dpInstruments(a,c.s)}],ear:dpListen(a,c.s,plan.hero||!!plan.drop?.hero)});
   const {runs,ear}=heard.get(c.s),m=(runs.find(r=>c.i<r.b1)||runs.at(-1)).hits;
   const half=m.half?dropConfig.half:null,table=half?dpHalf:dpRiffs;
   if(!drop&&!m.half&&m.kickShare<.5){pic=null;continue} // no beat, no riff
@@ -553,5 +555,6 @@ function dpLaserRay(x,ray,em,j,top){
 let dropStyle='system';
 function bindDrops(){
  const box=$('dropStyle');dropStyle=readLocal('ms-drop','system')==='free'?'free':'system';box.value=dropStyle;
+ $('dropFeel').onchange=()=>{if(!project||isIdle)return;project.feel=$('dropFeel').value;suggest(A);stash();if(studioVisible())fillStudio();toast(project.feel==='half'?'Alle Drops laufen im Halftime-Gefühl. Gilt für Trap/Dubstep.':'Halftime wird wieder erkannt')};
  box.onchange=()=>{dropStyle=box.value;writeLocal('ms-drop',dropStyle);toast(dropStyle==='system'?'Groove und Drop folgen einem festen System':'Groove und Drop laufen frei wie in 2.0.0.5')}
 }

@@ -1,6 +1,6 @@
 # Drop direction: connects drops.js with the planner, the heads, the lasers and the controls.
 change('function buildDirection(a,p,g){',Path('drops.js').read_text()+'\nfunction buildDirection(a,p,g){')
-change(' liEffects(plans,p.seed,genre,x=>x.c.direction.at);',' liEffects(plans,p.seed,genre,x=>x.c.direction.at);\n dpPlan(a,plans,p.seed,genre,p.dirVariations);')
+change(' liEffects(plans,p.seed,genre,x=>x.c.direction.at);',' liEffects(plans,p.seed,genre,x=>x.c.direction.at);\n dpPlan(a,plans,p.seed,genre,p.dirVariations,p.feel);')
 change(" dir.accent=FX.strobe?liAccentAt(d.plan,t):null;"," dir.accent=FX.strobe?liAccentAt(d.plan,t):null;\n const sys=dir.sys=dpFrame(dir,t);\n // One operator: the free accents pause while the system plays, lasers stay in reserve in grooves.\n if(sys){if(dir.accent?.kind!=='blind')dir.accent=null;if(!sys.sys.drop&&!own.laser){dir.l='off';dir.lv=0}}")
 change("  geometry.cue={l,flow:dir.flow,beat}\n }","""  geometry.cue={l,flow:dir.flow,beat,sys}
   if(sys)dir.wall*=(dpAll[sys.sys.riff].wall??1)*(dpHarpOn(sys)&&!dpAnswer(sys.sys,sys.b)&&!dpOpening(sys.sys,sys.b)?dropConfig.half.wall:1)*(sys.fill==='dark'&&sys.part>=1?0:1)*(1+.4*sys.flash);
@@ -16,7 +16,7 @@ change(' if(d.vocal&&h.type===\'ring\'&&Math.abs(h.x)>.9)return;',""" if(d.vocal
  }""")
 change("const goal=()=>liPose(d.next.look,h,4*next.i,0,tidy,0);","const goal=()=>d.next.sys&&dropStyle==='system'&&tidy?dpPose(h,d.next.sys,0,0):liPose(d.next.look,h,4*next.i,0,tidy,0);")
 change(' const l=v.look,x=d.bridge?.sub?null:d.accent,spot='," if(d.sys)return dpLevel(h,d,d.sys);\n const l=v.look,x=d.bridge?.sub?null:d.accent,spot=")
-change('<option value="steps">Gestuft</option></select></label>','<option value="steps">Gestuft</option></select></label><label id="dropBox" title="Mit System: Köpfe und Laser bilden gemeinsam eine Figur, jedes Instrument hat seine Lampen, Laser und Weiß kommen erst, wenn die Musik sie verlangt. Frei: wie in 2.0.0.5." style="display:flex;align-items:center;gap:8px;font-size:12px">Groove und Drop <select id="dropStyle"><option value="system">Mit System</option><option value="free">Frei</option></select></label>')
+change('<option value="steps">Gestuft</option></select></label>','<option value="steps">Gestuft</option></select></label><label id="dropBox" title="Mit System: Köpfe und Laser bilden gemeinsam eine Figur, jedes Instrument hat seine Lampen, Laser und Weiß kommen erst, wenn die Musik sie verlangt. Frei: wie in 2.0.0.5." style="display:flex;align-items:center;gap:8px;font-size:12px">Groove und Drop <select id="dropStyle"><option value="system">Mit System</option><option value="free">Frei</option></select></label><label id="feelBox" title="Nur für Trap/Dubstep. Immer: Snare auf der 3 in jedem Drop, auch wenn die Erkennung einen geraden Beat hört. Wird mit der Show gespeichert." style="display:flex;align-items:center;gap:8px;font-size:12px">Halftime <select id="dropFeel"><option value="">Erkennen</option><option value="half">Immer</option></select></label>')
 change('bindLead();bindBuild();','bindLead();bindBuild();bindDrops();')
 # Wall and strobes follow the riff: sparse pictures stay sparse
 change('if (S.dropT < .1) st = .9;',"if(dir?.sys){const q=dpAll[dir.sys.sys.riff];if(q.calm)st=0;if(dir.sys.fill==='dark'&&dir.sys.part>=1)st=0}if (S.dropT < .1) st = .9;")
@@ -41,3 +41,4 @@ change('const c = manual?(sc.laserColor','const c = mark?rowColour.copy(dpRowCol
 change('aStart.needsUpdate = aEnd.needsUpdate =','aWide.needsUpdate = aStart.needsUpdate = aEnd.needsUpdate =')
 # The haze takes the colour of the row, as it does in a dark hall
 change('fg.uFog.value.r += S.fire * .5 + st * .10;',"if(dpHarpOn(dir?.sys)){const x=dir.sys,r=[];for(let n=0;n<10;n++)r.push(dpHarpRay(x,n,0)||dpHarpRay(x,null,n>>1,n%2?1:-1));const on=r.filter(Boolean),l=on[0],k=l?dropConfig.half.haze*Math.min(1,on.length/5)*l.on*lv*live*GAIN:0;tmpC.copy(dpRowColour(x.sys,S.A,S.B)).lerp(white,.5*(l?.white||0));fg.uFog.value.r+=tmpC.r*k;fg.uFog.value.g+=tmpC.g*k;fg.uFog.value.b+=tmpC.b*k}\n  fg.uFog.value.r += S.fire * .5 + st * .10;")
+change("$('speed').value=project.speed;SPEED=+project.speed;","$('speed').value=project.speed;SPEED=+project.speed;$('dropFeel').value=project.feel==='half'?'half':'';")
