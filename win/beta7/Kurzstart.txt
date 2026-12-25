@@ -1,5 +1,5 @@
 MAINSTAGE 2.0 · BETA 2
-Windows 11 x64 | Ausgabe 2.0.0.9
+Windows 11 x64 | Ausgabe 2.0.0.10
 
 Erster Start
 Öffne „Mainstage Beta“ im Startmenü. Die App benötigt Microsoft Edge WebView2 Runtime. Falls sie fehlt, bietet der Startdialog die offizielle Downloadseite an. Python ist im Paket enthalten. Es ist kein separates Python-Setup erforderlich.
