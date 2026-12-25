@@ -203,18 +203,22 @@ test('a drop has one system: movement, switching and cut stay, only the size gro
  }
  assert.equal(used.size,Object.keys(D.dpMoves).length);assert.equal(gates.size,Object.keys(D.dpGates).length)
 });
-test('beams go on and off in sixteenths, from the kick to the snare and back',()=>{
+test('beams go on and off with every sixteenth, the same way for the whole drop',()=>{
  for(const [id,g] of Object.entries(D.dpGates)){
-  const seen=new Set(),pictures=new Set();
-  for(let k=0;k<=8;k++){const l=Array.from({length:10},(_,i)=>g.lit(i,k,k));l.forEach((q,i)=>q&&seen.add(i));pictures.add(l+'');assert.ok(l.filter(Boolean).length>=4,id+' '+k)}
-  assert.equal(seen.size,10,id);assert.ok(pictures.size>=2,id)
+  const seen=new Set(),at=n=>Array.from({length:10},(_,i)=>g.lit(i,n)?1:0).join('');
+  for(let n=0;n<40;n++){assert.notEqual(at(n),at(n+1),id+' '+n);assert.ok(at(n).split('1').length>4,id+' '+n);[...at(n)].forEach((q,i)=>q==='1'&&seen.add(i))}
+  assert.equal(seen.size,10,id)
  }
 });
-test('the row moves with the hits: one step for a slow beat, many small ones in a fast roll, never a jump',()=>{
- const run=roll=>{const [a,p]=halfSong(16,{roll});D.dpPlan(a,p,3,'trap');let steps=0,top=0,last=null,go=1;
-  for(const {c} of p.slice(0,2))for(let t=a.beats[4*c.i]+.005;t<a.beats[4*c.end];t+=1/120){const x=row(a,c,t)[0],v=x.scene;if(v.go<go)steps++;go=v.go;const l=D.dpHarpRay(full(x),0,0).lean;if(last!==null)top=Math.max(top,Math.abs(l-last));last=l}
-  return [steps,top]};
- const slow=run(0),fast=run(32);assert.ok(fast[0]>1.6*slow[0],slow+' / '+fast);assert.ok(slow[1]<.12&&fast[1]<.12,slow+' / '+fast)
+test('the row swings there and back on every beat, twice as often in a fast roll and at the end of a drop',()=>{
+ for(const bpm of [130,142,175])for(const grid of [140,70]){
+  const run=roll=>{const [a,p]=halfSong(16,{roll,bpm,grid});D.dpPlan(a,p,3,'trap');const n=[0,0,0,0],P=60/bpm;let top=0,last=null,dir=0;
+   for(const {c} of p)for(let t=a.beats[4*c.i]+.005;t<a.beats[4*c.end];t+=1/120){
+    const x=row(a,c,t)[0],l=D.dpHarpRay(full(x),0,0).lean;if(last!==null){const d=l-last;top=Math.max(top,Math.abs(d));if(Math.abs(d)>.002){if(dir&&Math.sign(d)!==dir)n[x.scene.stage]++;dir=Math.sign(d)}}last=l}
+   return [n.map(q=>q/16),top]};
+  const [slow,a]=run(0),[fast,b]=run(16),at=bpm+' '+grid+' '+slow+' / '+fast;
+  assert.ok(slow[0]>1.7&&slow[0]<2.4,at);assert.ok(slow[3]>1.3*slow[0],at);assert.ok(fast[0]>1.7*slow[0],at);assert.ok(a<.6&&b<.6,at+' '+a+' '+b)
+ }
 });
 test('the whole row goes on at most three times a second at every tempo',()=>{
  for(const [kind,list] of Object.entries(D.dpShows))for(const [id,q] of Object.entries(list))for(const cut of [q.cut,q.peak]){

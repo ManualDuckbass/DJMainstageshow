@@ -1,7 +1,7 @@
 from pathlib import Path
 src=Path('../build131/setup.nsi').read_text()
 s=src[:src.index('Section "Mainstage"')]
-s=s.replace('"Mainstage"','"Mainstage Beta"').replace('Mainstage-Setup-1.3.1','Mainstage-Beta-Setup-2.0.0.10').replace('Programs\\Mainstage"', 'Programs\\Mainstage Beta"').replace('Mainstage.lnk','Mainstage Beta.lnk').replace('Mainstage 1.3.1','Mainstage 2.0 Beta 2').replace('1.3.1.0','2.0.0.5').replace('1.3.1','2.0.0.5').replace('Mainstage installieren','Mainstage Beta installieren').replace('Mainstage ist installiert','Mainstage Beta ist installiert').replace('Mainstage starten','Mainstage Beta starten').replace('Mainstage und die Verknüpfungen','Mainstage Beta und die Beta-Verknüpfungen').replace('Mainstage für Windows installieren','Mainstage Beta für Windows installieren')
+s=s.replace('"Mainstage"','"Mainstage Beta"').replace('Mainstage-Setup-1.3.1','Mainstage-Beta-Setup-2.0.0.11').replace('Programs\\Mainstage"', 'Programs\\Mainstage Beta"').replace('Mainstage.lnk','Mainstage Beta.lnk').replace('Mainstage 1.3.1','Mainstage 2.0 Beta 2').replace('1.3.1.0','2.0.0.5').replace('1.3.1','2.0.0.5').replace('Mainstage installieren','Mainstage Beta installieren').replace('Mainstage ist installiert','Mainstage Beta ist installiert').replace('Mainstage starten','Mainstage Beta starten').replace('Mainstage und die Verknüpfungen','Mainstage Beta und die Beta-Verknüpfungen').replace('Mainstage für Windows installieren','Mainstage Beta für Windows installieren')
 s=s.replace('ShowInstDetails nevershow','ShowInstDetails show\nCRCCheck force\nSetDatablockOptimize on')
 s=s[:s.index('!define MUI_WELCOMEPAGE_TEXT')]+r'''!define MUI_WELCOMEPAGE_TEXT "Mainstage 2.0 Beta 2 bringt die neue Lichtregie, musikalische Hörmarken und den Blindtest zusammen.$\r$\n$\r$\nDie Beta nutzt ein eigenes Profil. Die bisherige Beta wird aktualisiert. Projekte werden nicht automatisch übernommen.$\r$\n$\r$\nPython ist enthalten. Für die Anzeige wird Microsoft Edge WebView2 benötigt. KI beim ersten Track lädt ca. 850 MB. Für klassische Analyse KI vorher abwählen.$\r$\n$\r$\nSchließe eine laufende Beta vor der Installation."
 '''+s[s.index('!insertmacro MUI_PAGE_WELCOME'):]
@@ -46,7 +46,7 @@ s+=r'''
  CreateShortcut "$SMPROGRAMS\Mainstage Beta.lnk" "$INSTDIR\Mainstage.exe" "" "$INSTDIR\Mainstage.exe" 0
  CreateShortcut "$SMPROGRAMS\Mainstage Beta – Kurzanleitung.lnk" "$INSTDIR\Kurzstart.txt"
  WriteRegStr HKCU "${KEY}" "DisplayName" "Mainstage Beta"
- WriteRegStr HKCU "${KEY}" "DisplayVersion" "2.0.0.10"
+ WriteRegStr HKCU "${KEY}" "DisplayVersion" "2.0.0.11"
  WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\Mainstage.exe,0"
  WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
  WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Deinstallieren.exe"'
