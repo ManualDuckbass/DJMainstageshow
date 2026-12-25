@@ -1,7 +1,7 @@
 // node --test win/beta7/test/dub.test.js
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('fs'),path=require('path'),vm=require('vm');
 const env=vm.createContext({console}),read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
-vm.runInContext(read('tempo.js')+read('dub.js')+';globalThis.D={dubGrid,dubDown,dubBeats,dubHalf,dubLabels,dubListen,dubConfig}',env);
+vm.runInContext(read('tempo.js')+read('dub.js')+';globalThis.D={dubGrid,dubDown,dubBeats,dubHalf,dubLabels,dubListen,dubConfig,dubDouble}',env);
 const {D}=env,plain=x=>JSON.parse(JSON.stringify(x)),fps=22050/256;
 const rnd=seed=>()=>{seed=seed*16807%2147483647;return seed/2147483647};
 // plan: [label, bars, feel]. Growls and fast hats are as loud as the kick, as in real Dubstep.
@@ -52,4 +52,8 @@ test('no exact tempo or no drop: the usual analysis stays',()=>{
 test('a clip that begins with the drop has a drop, a whole song never one on its first bar',()=>{
  const listen=s=>plain(D.dubListen(s.env,Array.from({length:s.bars*4},(_,i)=>i*s.P),s.bars,s.dur)?.lab??[]);
  assert.ok(listen(song([['drop',16]])).every(l=>l==='drop'));assert.equal(listen(song([['drop',8],['break',12],['build',4],['drop',16],['outro',4]]))[0]==='drop',false)
+});
+test('a 70 BPM grid gets one beat in between and keeps every old one',()=>{
+ const own=Array.from({length:100},(_,i)=>.3+i*60/70),two=plain(D.dubDouble(own,86));assert.ok(own.every((t,i)=>two[2*i]===t));
+ for(let i=1;i<two.length;i++)assert.ok(Math.abs(two[i]-two[i-1]-30/70)<1e-9)
 });

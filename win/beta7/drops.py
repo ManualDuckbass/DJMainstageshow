@@ -38,7 +38,7 @@ change("""      if(manual){
       if(row){
         mark=harp?dpHarpRay(x,em.row,j):null;on=mark?mark.on:0;tg=null;
         if(mark){const w=Math.sin(mark.lean),y=Math.cos(mark.lean);yaw=Math.atan2(w,.1);el=Math.atan2(y,Math.hypot(w,.1))}
-      }
+      }else if(genre==='trap'&&I.lab!=='drop'&&!manual&&!dir?.c.edited.laser&&!pultFlash('laser'))on=0; // here lasers belong to the drop
       aWide.array[n]=mark?1.5:0;
       if(manual){
         yaw=em.yaw+(yaw-em.yaw)*sc.spread*.01;""")

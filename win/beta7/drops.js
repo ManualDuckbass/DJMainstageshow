@@ -38,7 +38,8 @@ const dropConfig={
   wobble:.35,hats:.6, // depth of the bass movement, share of eighths with a hat
   strobe:.45,      // strobes on the snare
   laser:[.8,.7],gap:.2, // free race of the lasers: steady light, share of it while the music is thin, dark beats before a snare
-  snap:.075,glow:.72, // seconds of one step of the laser row, light of the beams between two hits
+  snap:.045,glow:.72, // seconds of one step of the laser row, light of the beams between two hits
+  rush:4,          // hits in one beat from which the row swings twice as fast
   answer:14,       // beats of sixteen that belong to the lasers, the rest is the answer of the other lights
   wall:.35,        // LED wall while the lasers play
   haze:.35,        // how much the fog on the floor takes the colour of the laser row
@@ -123,43 +124,43 @@ const dpShows={
   atem:   {name:'langer Atem',cut:'L.WLL.WLL.WLL.W.',peak:'L.WLL.W.L.WLL.W.'}
  }
 };
-// Switching the beams on sixteenths, always from the kick to the snare and back. i = beam 0..9, k = sixteenth 0..8 (8 = snare), n = sixteenths since the start.
+// Switching the beams with every sixteenth, the same picture on every beat. i = beam 0..9, n = sixteenths since the start of the drop.
 const dpPair=i=>Math.floor(Math.abs(i-4.5)); // 0 = centre
 const dpGates={
- open:  {name:'gehen von innen nach außen an',lit:(i,k)=>dpPair(i)<=1+Math.floor(k/2)},
- close: {name:'gehen von außen nach innen an',lit:(i,k)=>4-dpPair(i)<=1+Math.floor(k/2)},
- zip:   {name:'wechseln wie ein Reißverschluss',lit:(i,k,n)=>dpMod(i+n,2)===0},
- run:   {name:'laufen über die Reihe',lit:(i,k)=>i>=Math.floor(k/2)&&i<Math.floor(k/2)+6},
- pairs: {name:'springen paarweise',lit:(i,k,n)=>dpMod(dpPair(i)+n,5)<3}
+ open:  {name:'gehen auf jeder Kick von innen nach außen an',lit:(i,n)=>dpPair(i)<=1+dpMod(n,4)},
+ close: {name:'gehen auf jeder Kick von außen nach innen an',lit:(i,n)=>4-dpPair(i)<=1+dpMod(n,4)},
+ zip:   {name:'wechseln wie ein Reißverschluss',lit:(i,n)=>dpMod(i+n,2)===0},
+ run:   {name:'laufen über die Reihe',lit:(i,n)=>dpMod(i-2*n,10)<6},
+ pairs: {name:'springen paarweise',lit:(i,n)=>dpMod(dpPair(i)+n,5)<3}
 };
-// One movement per drop. It opens from the kick to the snare and closes again until the next kick, always in the same way.
+// One movement per drop. It opens and closes again within every beat of the 140 grid, in fast bars twice, always in the same way.
 // v = how far it is open, q = turns since the start, a = width of this part of the drop. Returns the lean from the vertical in rad.
 const dpMoves={
  harp:   {name:'Harfe öffnet und schließt',lean:(e,v)=>e.u*.85*v},
  lattice:{name:'Gitter schert auf und zu',lean:(e,v)=>e.w*.52*v},
  tent:   {name:'Zelt zieht sich zusammen',lean:(e,v)=>-e.u*.9*v},
- lines:  {name:'Parallelen schwenken nach rechts und links',lean:(e,v,q,a)=>.6*a*Math.sin(Math.PI*q)},
+ lines:  {name:'Parallelen schwenken nach rechts und links',lean:(e,v,q,a)=>.6*a*Math.cos(TAU*q)},
  blocks: {name:'zwei Bündel kreuzen sich',lean:(e,v)=>-e.s*.5*v},
  bundles:{name:'fünf Paare gehen auf',lean:(e,v)=>e.i*.8*v+(e.g-2)*.13},
  wave:   {name:'Welle von innen nach außen',lean:(e,v,q,a)=>e.s*(.12+.42*a*Math.sin(TAU*q-2.6*Math.abs(e.u)))}
 };
 // The build of a drop in four parts: the same movement gets wider, then swings through the middle.
-const dpBuild=[[.1,.7],[.05,.85],[-.05,1],[-.5,1.1]];
+const dpBuild=[[0,.8],[-.1,.9],[-.3,1],[-.5,1.1]];
+// Beats that swing twice as fast: the way into the next drop bar, more of them in every part, and all beats full of hits.
+// Every beat starts at the same place, so the speed can change on any beat without a jump.
+const dpFast=(sys,i,stage)=>dpPace(sys)<1||[false,dpMod(i,8)===7,dpMod(i,4)===3,dpMod(i,2)===1][stage]||!!sys.hits.rush?.includes(i+4*sys.s.b0*dpPace(sys));
 // Place of the movement at a beat of the section.
-const dpSwingAt=(sys,r,stage)=>{const q=r/(sys.hits.straight?2:4),u=dpMod(q,1),p=u<.5?2*u:2-2*u,[lo,hi]=dpBuild[stage];return {v:lerp(lo,hi,p),q,a:hi}};
+const dpSwingAt=(sys,r,stage)=>{const i=Math.floor(r+1e-6),q=i+(r-i)*(dpFast(sys,i,stage)?2:1),u=dpMod(q,1),p=u<.5?2*u:2-2*u,[lo,hi]=dpBuild[stage];return {v:lerp(lo,hi,p),q,a:hi}};
 // The row at this moment. r = beats of the 140 grid since the start of the drop. Above 180 BPM the cut runs at half speed.
 // It plays in every bar of a drop, whatever riff the heads have. Only "Strobe" switched off stops it.
 const dpPace=sys=>sys.hits.slow?2:A.period<.33?.5:1;
 function dpScene(x){
- const {sys,f}=x,pace=dpPace(sys),r=pace*(x.b+4*sys.from),beat=A.period/pace,q=2*r+1e-6,place=Math.floor(q),bars=sys.s.b1-sys.s.b0;
+ const {sys,f}=x,pace=dpPace(sys),at0=x.b+4*sys.from,r=pace*at0,B=A.beats,m=Math.floor(4*sys.s.b0+at0+1e-6),beat=(B[m+1]-B[m]||A.period)/pace,q=2*r+1e-6,place=Math.floor(q),bars=sys.s.b1-sys.s.b0;
  const stage=Math.max(0,Math.min(3,Math.floor(4*(x.b/4+sys.from+1e-6)/bars))),show=dpShows[sys.hits.straight?'straight':'half'][sys.show],id=(stage>2?show.peak:show.cut)[dpMod(place,16)];
  const on=x.b>=0&&id!=='.'&&!f.quiet&&!dpAnswer(sys,x.b)&&!(x.fill&&x.fill!=='music'&&x.part>=1);
- // The path is always the same, the hits decide when the row goes on: a single kick is one large step, a fast roll many small ones.
- // In the second half of the drop it also goes on with every sixteenth.
- const step=stage>1?f.fine:f.move,at=age=>dpSwingAt(sys,r-age/beat,stage);
- // Sixteenths from the kick (0) to the snare (8) and back. The last part of a drop plays the whole row.
- const n=Math.floor(4*r+1e-6),turn=sys.hits.straight?2:4,u=dpMod(r+1e-6,turn)*16/turn,k=Math.floor(u<=8?u:16-u);
- return {on,id,stage,k,n,white:id==='W'?1-ease(clamp(((q-place)*.5*beat-.06)/.2)):0,now:at(step.age),was:at(step.age+step.before),
+ // The path is always the same. The row goes on with every sixteenth and with every hit in between.
+ const step=f.fine,at=age=>dpSwingAt(sys,r-age/beat,stage),n=Math.floor(4*r+1e-6);
+ return {on,id,stage,n,white:id==='W'?1-ease(clamp(((q-place)*.5*beat-.06)/.2)):0,now:at(step.age),was:at(step.age+step.before),
   go:ease(clamp(step.age/Math.min(dropConfig.half.snap,.7*step.gap))),pulse:lerp(dropConfig.half.glow,1,f.step)}
 }
 // The end of every four bars and the first hit of a drop belong to the other lights.
@@ -173,7 +174,7 @@ const dpHarpOn=x=>!!x?.scene;
 function dpHarpRay(x,n,j){
  const s=x.scene;if(!s.on||j>1)return null;
  // The snare lights everything and gives every beam its mirror image. In between the beams go on and off.
- if(j?s.white<.05:s.id!=='W'&&s.stage<3&&!dpGates[x.sys.gate].lit(n,s.k,s.n))return null;
+ if(j?s.white<.05:s.id!=='W'&&s.stage<3&&!dpGates[x.sys.gate].lit(n,s.n))return null;
  const move=dpMoves[x.sys.motion],at=q=>move.lean(dpRow[n],q.v,q.q,q.a),lean=lerp(at(s.was),at(s.now),s.go);
  return {lean:j?-lean:lean,on:j?s.white:lerp(s.pulse,1,s.white),white:s.white}
 }
@@ -274,7 +275,9 @@ function dpHalfTime(a,s,force=false){
  moves.sort((x,y)=>x-y);
  const fine=[...moves];for(let i=1;i<moves.length;i++)if(moves[i]-moves[i-1]>.35*(slow?p/2:p))fine.push((moves[i]+moves[i-1])/2);
  fine.sort((x,y)=>x-y);
- return {half:true,slow,moves,fine,big:big.map(x=>x[0]),bigSnare:big.map(x=>x[1]),step,hats,hatShare:on/(4*bars*grid),wobble:n>2*bars?depth/n:0}
+ // Beats of the 140 grid with a hit on nearly every sixteenth, counted from the start of the track.
+ const rush=[],per=slow?2:1;for(let i=4*s.b0*per;i<4*s.b1*per;i++){const b=Math.floor(i/per),t=a.beats[b],len=((a.beats[b+1]??t+p)-t)/per,u=t+(i-b*per)*len;if(lowerHit(step,u+.9*len)-lowerHit(step,u-.1*len)>=C.rush)rush.push(i)}
+ return {half:true,slow,moves,fine,rush,big:big.map(x=>x[0]),bigSnare:big.map(x=>x[1]),step,hats,hatShare:on/(4*bars*grid),wobble:n>2*bars?depth/n:0}
 }
 // The listening for this genre already knows which bars are in half-time.
 // Straight bars of a drop get the same looks, cut to claps on 2 and 4.

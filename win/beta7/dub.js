@@ -38,6 +38,8 @@ function dubDown(rows){
  const order=[0,1,2,3].sort((x,y)=>fit[y]-fit[x]);
  return s[(order[0]+2)%4]>dubConfig.clear*Math.max(s[(order[0]+1)%4],s[(order[0]+3)%4])&&fit[order[0]]>dubConfig.clear*fit[order[1]]?order[0]:null
 }
+// A grid at half tempo, with one more beat between each two.
+const dubDouble=(beats,dur)=>{const out=[];for(let i=0;i<beats.length;i++){const t=beats[i],next=beats[i+1]??2*t-(beats[i-1]??t);out.push(t);if(next>t&&(t+next)/2<=Math.max(dur,beats.at(-1)))out.push((t+next)/2)}return out};
 // One exact tempo for the whole track, or null when the track does not keep it (live drums, tempo changes).
 function dubGrid(env,on,bpm,dur,tracked){
  const {fps}=env,f=tpFit(on,fps,{from:0,to:dur,bpm}),p=f.period,beats=[];

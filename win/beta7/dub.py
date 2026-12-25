@@ -3,17 +3,25 @@ change('function rhythmMap(a){',Path('dub.js').read_text()+'\nfunction rhythmMap
 change('async function analyze(ab, durHint, P, entry=null) {','async function analyze(ab, durHint, P, entry=null, dub=false) {')
 change('const jump=dur>420||entry?null:tpBeats(on,fps,dur,rb,level);','''const ears=dub?{fps,low:Array.from(lowR),sn:Array.from(snR),high:Array.from(highR)}:null;
   const jump=dur>420||entry?null:tpBeats(on,fps,dur,rb,level,dub?(b,l)=>dubDown(dubBeats(ears,b,dur))??tpDown(b,l):tpDown);''')
-change('  const diffs = []; for (let i = 1; i < beats.length; i++) diffs.push','''  if(dub&&!jump&&!box?.beats&&dur<=420&&60/rb<dubConfig.slow){
+change('  const diffs = []; for (let i = 1; i < beats.length; i++) diffs.push','''  // The show needs the 140 grid. A track counted at 70 BPM gets one beat in between, by us here and by rekordbox below.
+  if(dub&&!jump&&!box?.beats&&dur<=420&&60/rb>=dubConfig.slow){beats=dubDouble(beats,dur);rb*=2}
+  if(dub&&!jump&&!box?.beats&&dur<=420&&60/rb<dubConfig.slow){
    const g=dubGrid(ears,on,rb,dur,beats);
-   if(g){const own=g.beats.filter(t=>t<dur),first=dubDown(dubBeats(ears,own,dur))??tpDown(own,level);beats=g.beats;box={beats:g.beats.slice(),first,bpm:g.bpm,dub:true}}
+   if(g){const own=g.beats.filter(t=>t<dur),first=dubDown(dubBeats(ears,own,dur))??tpDown(own,level);
+    // Few hits of Dubstep lie on the beat, so a correct rekordbox grid can look wrong. The exact grid is the better judge.
+    const again=entry&&rbFit(entry,dur,own);
+    if(again?.beats){box=again;beats=box.beats.slice()}else{beats=g.beats;box={beats:g.beats.slice(),first,bpm:g.bpm,dub:true,why:again?.why}}}
   }
+  if(dub&&entry&&!entry.show&&dur<=420&&box?.beats&&!box.dub&&60/box.bpm>=dubConfig.slow){beats=dubDouble(box.beats,dur);box={...box,beats:beats.slice(),first:2*box.first%4,bpm:2*box.bpm}}
+  // rekordbox may begin the bar on the snare. A clear snare on 3 decides.
+  if(dub&&entry&&!entry.show&&box?.beats&&!box.dub&&60/box.bpm<dubConfig.slow){const o=dubDown(dubBeats(ears,box.beats.filter(t=>t<dur),dur));if(o!==null&&o!==box.first)box={...box,first:o,turned:true}}
   const diffs = []; for (let i = 1; i < beats.length; i++) diffs.push''')
 change("  P(.97, 'Tonart und Farben …'); await tick();","""  const heard=dub&&dur<=420&&Pm<dubConfig.slow?dubListen(ears,beats,nbar,dur):null;
   if(heard?.lab&&!entry?.show)heard.lab.forEach((x,k)=>lab[k]=x);
   P(.97, 'Tonart und Farben …'); await tick();""")
 change('hits, roll, hats, tone, env: {fps,','hits, roll, hats, tone, ...(heard?{dub:{half:heard.half}}:null), env: {fps,')
 change("const result=await analyze(bytes,dur,progress,j.box);","const result=await analyze(bytes,dur,progress,j.box,!!j.dub);")
-change("key='analysis.v4:flow:'+","key='analysis.v4:flow:'+(j.dub?'dub1:':'')+")
+change("key='analysis.v4:flow:'+","key='analysis.v4:flow:'+(j.dub?'dub2:':'')+")
 
 # Which listening a track gets. Drafts of older versions with own changes keep theirs.
 change("    const res=await rawAnalysis(bytes,dur,j);checkJob(j);","    j.dub=j.show?!!j.show.dub:!demoFile&&(j.dub??dubWanted(audioId,j));\n    const res=await rawAnalysis(bytes,dur,j);checkJob(j);")
@@ -26,3 +34,6 @@ change("    if(j.grid){\n","    if(j.grid&&!(j.dub&&dur<=420)){\n")
 change("    if(j.invalid)toast(","    if(res.dub&&!j.show)toast('Dubstep-Analyse aktiv · '+Math.round(res.bpm)+' BPM · '+res.drops.length+(res.drops.length===1?' Drop':' Drops'),3500);\n    else if(j.kept)toast('Dein bearbeiteter Showplan bleibt. Für die neue Dubstep-Analyse oben noch einmal auf „Trap/Dubstep“ klicken.',7000);\n    else if(j.invalid)toast(")
 # Changing between Trap/Dubstep and another genre needs the other analysis. The second time it comes from the cache.
 change('function setGenre(v){\n if(!stylesByGenre[v])return;','function setGenre(v){\n if(!stylesByGenre[v])return;\n if(dubReload(v))return;')
+# A refused rekordbox grid is reported as refused, also when the exact grid of this genre takes its place.
+change("res.box?.beats?'rekordbox-Raster aktiv","res.box?.beats&&!res.box.dub?'rekordbox-Raster aktiv")
+change("' ms ausgeglichen'+","' ms ausgeglichen'+(res.box.turned?' · Taktanfang nach der Snare korrigiert':'')+")
