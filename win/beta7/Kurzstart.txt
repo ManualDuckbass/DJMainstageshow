@@ -4,6 +4,9 @@ Windows 11 x64 | Ausgabe 2.0.0.13
 Erster Start
 Öffne „Mainstage Beta“ im Startmenü. Die App benötigt Microsoft Edge WebView2 Runtime. Falls sie fehlt, bietet der Startdialog die offizielle Downloadseite an. Python ist im Paket enthalten. Es ist kein separates Python-Setup erforderlich.
 
+Stage wählen
+Beim Start wählst du zwischen „Mainstage“ (Industriehalle mit rundem Rig) und „Studio“ (Aufnahmestudio mit eckigen Lichtportalen). „Stage … wechseln“ auf der Startseite öffnet die Auswahl wieder. Jeder Track und jede gespeicherte Show läuft auf beiden Stages mit denselben Lichtern im selben Takt.
+
 Dein erster Track
 Mit Strg + O oder „Track laden“ wählst du Musik aus. Die Analyse läuft lokal. Schalte bei Bedarf zuerst Strobe aus. Die Show enthält schnelle Lichtwechsel. Es gibt keine abschließende Blitzprüfung. F11 wechselt ins Vollbild.
 
