@@ -1,7 +1,7 @@
 // node --test win/beta7/test/tempo.test.js
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('fs'),path=require('path'),vm=require('vm');
 const env=vm.createContext({console});
-vm.runInContext('const buFirst=(a,t)=>{let i=0;while(i<a.length&&a[i]<t)i++;return i};'+fs.readFileSync(path.join(__dirname,'..','tempo.js'),'utf8')+';globalThis.T={tpParts,tpBeats,tpDown,tpPickup,tpPunch,tpPlace,tpSmooth}',env);
+vm.runInContext('const buFirst=(a,t)=>{let i=0;while(i<a.length&&a[i]<t)i++;return i};'+fs.readFileSync(path.join(__dirname,'..','tempo.js'),'utf8')+';globalThis.T={tpParts,tpBeats,tpDown,tpPickup,tpLead,tpPunch,tpPlace,tpSmooth}',env);
 const {T}=env,FPS=22050/256;
 // parts: [seconds, bpm, quiet]. Every beat one onset, weaker ones on the off-beat, a little noise.
 function track(parts){
@@ -51,4 +51,25 @@ test('a ramp from 120 to 145 BPM is followed hit by hit',()=>{
 test('steps of 10 ms become a straight line, a real change of tempo stays',()=>{
  const p=60/128,rough=Array.from({length:300},(_,i)=>Math.round(i*p*100)/100);T.tpSmooth(rough).forEach((t,i)=>assert.ok(Math.abs(t-i*p)<.002,i+': '+(t-i*p)));
  const live=[];for(let t=0,q=.5;live.length<200;t+=q,q*=.998)live.push(t);T.tpSmooth(live).forEach((t,i)=>assert.ok(Math.abs(t-live[i])<=.0125))
+});
+test('a first bar without bass belongs to the build-up',()=>{
+ const lab=['build','drop','drop','drop','drop'];T.tpPickup(lab,()=>.8,k=>[.1,.3,.9,.9,.9][k]);assert.deepEqual(lab,['build','build','drop','drop','drop'])
+});
+// 16 bars of drop, a verse of 8 bars, a rise without bass, 16 bars of drop.
+const plan=(rise,found)=>{
+ const n=40+rise,from=24,to=from+rise,lab=Array.from({length:n},(_,k)=>k<16||k>=to?'drop':k>=to-found?'build':'verse');
+ const f=(a,b,c)=>Array.from({length:n},(_,k)=>k<16||k>=to?a:k<from?b:c);
+ return {lab,to,f:{low:f(1,.8,.1),mid:f(1,.5,.8),high:f(1,.2,.9),roll:f(0,0,1)}}
+};
+test('the build-up begins where the sound changes, whatever length was found before',()=>{
+ for(const rise of [4,8])for(const found of [0,2,rise,rise===8?16:8]){
+  const s=plan(rise,found);T.tpLead(s.lab,s.f);
+  assert.equal(s.lab.slice(0,s.to).filter(x=>x==='build').length,rise,`${rise} Takte, vorher ${found}`);
+  assert.equal(s.lab[s.to],'drop');assert.equal(s.lab[s.to-1],'build');assert.ok(s.lab.slice(0,16).every(x=>x==='drop'))
+ }
+});
+test('a drop without a lead-in still gets a short announcement',()=>{
+ const n=32,lab=Array.from({length:n},(_,k)=>k<16?'verse':'drop'),one=Array(n).fill(1);
+ T.tpLead(lab,{low:one,mid:one,high:one,roll:Array(n).fill(0)});
+ assert.deepEqual(lab.slice(11,17),['verse','build','build','build','build','drop'])
 });

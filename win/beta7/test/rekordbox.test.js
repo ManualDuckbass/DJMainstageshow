@@ -63,3 +63,9 @@ test('fit: our own grid on the off-beat bass does not refuse a right rekordbox g
  assert.ok(R.rbFit({grid},100,ears(k,100,wrong)).beats);
  for(const d of [.25,.5,.75])assert.match(R.rbFit({grid:[[P*d,120,1]]},100,ears(k,100)).why,/passt nicht/,'Versatz '+d)
 });
+test('fit: at the same tempo a loud off-beat does not outvote the DJ, at another tempo it does',()=>{
+ const k=kicks(200),e=(own,x)=>{const a=ears(k,100,own);a.punch=a.punch.slice();for(const t of k){const j=Math.round((t+P/2)*a.fps);for(let d=-1;d<2;d++)if(j+d<a.punch.length)a.punch[j+d]=x}return a};
+ assert.ok(R.rbFit({grid:[[0,120,1]]},100,e(k.map(t=>t+P/2),3)).beats);
+ assert.ok(R.rbFit({grid:[[0,120,1]]},100,e(k.map(t=>t*1.05),3)).why);
+ assert.ok(R.rbFit({grid:[[0,120,1]]},100,e(k,5)).why)
+});

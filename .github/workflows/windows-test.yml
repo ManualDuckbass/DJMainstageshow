@@ -85,13 +85,25 @@ jobs:
       - name: Starten und messen
         run: |
           $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222 --autoplay-policy=no-user-gesture-required'
+          # Der Rechner in der Cloud läuft mit Administratorrechten, dort gilt nur die Richtlinie
+          $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Path $policy -Force | Out-Null
+          Set-ItemProperty -Path $policy -Name 'Mainstage.exe' -Value $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
           Start-Process "$env:LOCALAPPDATA\Programs\Mainstage Beta\Mainstage.exe"
+          Start-Sleep 12
+          Get-Process Mainstage | Select-Object Id, MainWindowTitle, Responding | Format-List
+          Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Select-Object -First 1 -ExpandProperty CommandLine
+          Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue | Select-Object pv | Format-List
           $rest = @('song.wav', '${{ matrix.xml }}', '128', '8,24,40,90')
           if ('${{ matrix.ai }}') { $rest += 'ai' }
           node windows.mjs @rest
       - name: Fehlerbericht der KI und Bilder
         if: always()
         run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [Windows.Forms.SystemInformation]::VirtualScreen
+          $i = [Drawing.Bitmap]::new($b.Width, $b.Height)
+          try { [Drawing.Graphics]::FromImage($i).CopyFromScreen($b.X, $b.Y, 0, 0, $i.Size); $i.Save("$pwd\bildschirm.jpg", [Drawing.Imaging.ImageFormat]::Jpeg) } catch { "Kein Bild vom Bildschirm: $_" }
           $f = "$env:LOCALAPPDATA\Mainstage\AI2\Fehler.txt"
           if (Test-Path $f) { Get-Content $f -Tail 30 }
           Get-ChildItem *.jpg | ForEach-Object { "BILD $($_.Name) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)) }
