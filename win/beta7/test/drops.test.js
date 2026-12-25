@@ -241,3 +241,8 @@ test('half-time by hand: a loud kick click on 1 hides the snare, the setting bri
  for(const x of D.dpPlan(a,p,5,'trap',undefined,'half')){assert.ok(x.hits.half);assert.ok(x.show)}
  for(const x of D.dpPlan(a,p,5,'edm',undefined,'half'))assert.ok(x.riff in D.dpRiffs,'andere Genres bleiben gleich')
 });
+test('the second half of a drop never has the colour of the first',()=>{
+ const blue={r:.01,g:.04,b:1},red={r:1,g:.02,b:.1},x=stage=>({sys:{side:0,tint:[null,['#1238ff','#ffa21a']]},scene:{stage}});
+ assert.equal(D.dpRowColour(x(0),blue,red).main,blue);assert.equal(D.dpRowColour(x(2),blue,red).main,'#ffa21a');
+ assert.equal(D.dpRowColour(x(2),red,blue).main,'#1238ff');assert.equal(D.dpRowColour(x(2),blue,red,true).main,blue)
+});

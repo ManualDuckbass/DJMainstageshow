@@ -167,9 +167,12 @@ function dpScene(x){
 // Colours: one for each half of a drop. First the palette of the song, then strong contrasts. A chosen palette is kept.
 const dpTints={blau:['#1238ff','#ffa21a'],gruen:['#00ff38','#f4fff0'],orange:['#ff8418','#9fc4ff'],lila:['#8a1cff','#ffd12e'],rot:['#ff1022','#ffe0c0'],cyan:['#00c8ff','#ff3cc8']};
 const dpPale=c=>Math.min(c.r,c.g,c.b)>.45*Math.max(c.r,c.g,c.b);
+const dpAlike=(c,hex)=>{const [r,g,b]=[1,3,5].map(i=>(parseInt(hex.slice(i,i+2),16)/255)**2.2);return (c.r*r+c.g*g+c.b*b)/(Math.hypot(c.r,c.g,c.b)*Math.hypot(r,g,b)+1e-9)>.9};
 function dpRowColour(x,a,b,own){
  const {sys}=x,q=sys.side?b:a,other=q===a?b:a,main=dpPale(q)&&!dpPale(other)?other:q,tint=!own&&sys.tint[x.scene.stage>>1];
- return tint?{main:tint[0],wall:tint[1]}:{main,wall:main===a?b:a}
+ // The second half must look different from the first: too close to the palette, and the pair swaps its places.
+ const swap=tint&&!sys.tint[0]&&dpAlike(main,tint[0])?1:0;
+ return tint?{main:tint[swap],wall:tint[1-swap]}:{main,wall:main===a?b:a}
 }
 const dpHarpOn=x=>!!x?.scene;
 // n = place in the row, j = beam of the projector. Null = this beam is dark.
