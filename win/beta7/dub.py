@@ -1,8 +1,8 @@
 # Trap and Dubstep: own listening. dub.js runs only when this genre is chosen while a track is loaded.
 change('function rhythmMap(a){',Path('dub.js').read_text()+'\nfunction rhythmMap(a){')
 change('async function analyze(ab, durHint, P, entry=null) {','async function analyze(ab, durHint, P, entry=null, dub=false) {')
-change('const jump=dur>420||entry?null:tpBeats(on,fps,dur,rb,level);','''const ears=dub?{fps,low:Array.from(lowR),sn:Array.from(snR),high:Array.from(highR)}:null;
-  const jump=dur>420||entry?null:tpBeats(on,fps,dur,rb,level,dub?(b,l)=>dubDown(dubBeats(ears,b,dur))??tpDown(b,l):tpDown);''')
+change('const jump=dur>420||entry?null:tpBeats(on,fps,dur,rb,level);','''const ears=dur<=420?{fps,low:Array.from(lowR),sn:Array.from(snR),high:Array.from(highR)}:null;
+  const jump=dur>420||entry?null:tpBeats(on,fps,dur,rb,level,dub?(b,l)=>dubDown(dubBeats(ears,b,dur))??tpDown(b,l):tpDown,dub&&steady);''')
 change('  const diffs = []; for (let i = 1; i < beats.length; i++) diffs.push','''  // The show needs the 140 grid. A track counted at 70 BPM gets one beat in between, by us here and by rekordbox below.
   if(dub&&!jump&&!box?.beats&&dur<=420&&60/rb>=dubConfig.slow){beats=dubDouble(beats,dur);rb*=2}
   if(dub&&!jump&&!box?.beats&&dur<=420&&60/rb<dubConfig.slow){
@@ -43,5 +43,9 @@ change("  const diffs = []; for (let i = 1; i < beats.length; i++) diffs.push","
   const diffs = []; for (let i = 1; i < beats.length; i++) diffs.push""")
 change("async function analyze(ab, durHint, P, entry=null, dub=false) {","async function analyze(ab, durHint, P, entry=null, dub=false, steady=true) {")
 change("const result=await analyze(bytes,dur,progress,j.box,!!j.dub);","const result=await analyze(bytes,dur,progress,j.box,!!j.dub,!j.edited);")
-change("key='analysis.v4:flow:'+","key='analysis.'+(j.dub||j.edited?'v4':'v5')+':flow:'+")
-change("    const res=await rawAnalysis(bytes,dur,j);checkJob(j);","    j.edited=!j.dub&&dubDrafts(audioId).some(d=>!d.dub&&d.edits);\n    const res=await rawAnalysis(bytes,dur,j);checkJob(j);")
+change("key='analysis.v4:flow:'+","key='analysis.'+(j.edited?'v4':'v6')+':flow:'+")
+change("    const res=await rawAnalysis(bytes,dur,j);checkJob(j);","    j.edited=dubDrafts(audioId).some(d=>d.dub===!!j.dub&&d.edits);\n    const res=await rawAnalysis(bytes,dur,j);checkJob(j);")
+# A clear half-time track keeps the sections of its bass, whatever genre plays it: the usual labels take growls and fills for drops.
+change("  P(.97, 'Tonart und Farben …'); await tick();","""  const other=!dub&&steady&&!entry?.show&&dur<=420&&Pm<dubConfig.slow?dubForeign(ears,beats,nbar,dur):null;
+  if(other)other.forEach((x,k)=>lab[k]=x);
+  P(.97, 'Tonart und Farben …'); await tick();""")

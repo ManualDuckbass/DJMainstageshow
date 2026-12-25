@@ -2,17 +2,17 @@
 change('function transitionAt(a,t,dir){',Path('entry.js').read_text()+'\nfunction transitionAt(a,t,dir){')
 change("   const hold=t>=cut,draw=","   const swell=entrySwell(plan,t),hold=t>=cut&&(swell===null||cut<at-(at-(plan.up?.dark??at))-p),draw=")
 change("black=!!up&&t>=up.dark,","black=!!up&&t>=up.dark&&swell===null,")
-change("     dark:black,sub:","     swell,pace:swell===null||!events.at(-1)?.roll?0:clamp(((events.at(-1).r??Math.log2(events.at(-1).sub||1))-1)/2),dark:black,sub:")
+change("     dark:black,sub:","     swell,age:swell===null?0:swell*Math.min(entryConfig.longest,(at-Math.min(at,Math.max(e?e.time+e.len:0,at-entryConfig.longest*p)))/p),dark:black,sub:")
 change("     mute:black||t>at-breath,","     mute:black||swell===null&&t>at-breath,")
 # Heads: the swell takes over from the last pulse, nobody turns in the dark any more
-change("function connectLevel(h,b,base){","function connectLevel(h,b,base){\n if(b.pre&&b.swell!=null){const before=(b.flow?1.3:1)*connectLevel(h,{...b,swell:null,amp:Math.max(b.amp,lerp(.4,1,b.pace)*b.power)},base);if(b.swell>.12)h.C=0;return entryLevel(h,b,before)}")
+change("function connectLevel(h,b,base){","function connectLevel(h,b,base){\n if(b.pre&&b.swell!=null){const before=(b.flow?1.3:1)*connectLevel(h,{...b,swell:null,amp:Math.max(b.amp,.5*b.power)},base);if(b.age>.3)h.C=0;return entryLevel(h,b,before)}")
 change(" if(d?.bridge?.dark||"," if(d?.bridge?.dark||d?.bridge?.swell!=null||")
 # They travel into the first picture of the drop while they grow brighter
 change(" if(l.gobo&&!d.main)h.G="," const coming=b?.swell!=null?entryNext(dir.c):null,to=coming?.direction;\n if(to&&!coming.edited.move&&!coming.edited.section&&!coming.program.scene){\n  const w=ease(b.swell),q=to.sys&&dropStyle==='system'&&tidy?dpPose(h,to.sys,0,0):liPose(to.look,h,4*coming.i,0,tidy,0);\n  h.P=lerp(h.P,q[0],w);h.T=lerp(h.T,q[1],w);h.Z=lerp(h.Z,.03,w)\n }\n if(l.gobo&&!d.main)h.G=")
 # Wall, toners and colours grow with them
 change("   if(FX.laser&&(!own.laser||own.laser==='auto')){\n     d.l='gather'","   if(b.swell!=null)entryWall(d,b,own);\n   if(FX.laser&&(!own.laser||own.laser==='auto')){\n     d.l='gather'")
-change("ledU.uKick.value = bridge?.pre?bridge.amp*.7:","ledU.uKick.value = bridge?.pre?Math.max(bridge.amp*.7,(bridge.swell??0)*.8):")
-change(" const goal=(manual?lv*.6:I.lab==='drop'?.62:soft?.4:.5)*rise;"," const grow=manual?0:dir?.bridge?.swell??0,goal=(manual?lv*.6:I.lab==='drop'?.62:soft?.4:.5)*Math.max(rise,grow);")
+change("ledU.uKick.value = bridge?.pre?bridge.amp*.7:","ledU.uKick.value = bridge?.pre?Math.max(bridge.amp*.7,(bridge.swell??0)*.3):")
+change(" const goal=(manual?lv*.6:I.lab==='drop'?.62:soft?.4:.5)*rise;"," const grow=manual||dir?.bridge?.swell==null?0:.35+.3*dir.bridge.swell,goal=(manual?lv*.6:I.lab==='drop'?.62:soft?.4:.5)*Math.max(rise,grow);")
 change("if(liveProgram){S.tA.set((ahead||liveProgram).a);S.tB.set((ahead||liveProgram).b)}","if(liveProgram){S.tA.set((ahead||liveProgram).a);S.tB.set((ahead||liveProgram).b)}\n  const coming=bridge?.swell!=null&&!spot?entryNext(dir.c)?.program:null;\n  if(coming){const w=ease(bridge.swell);S.tA.lerp(tmpC.set(coming.a),w);S.tB.lerp(tmpC.set(coming.b),w)}")
 change("liveProgram?(liveProgram.fade?","coming?1-Math.exp(-dt*9):liveProgram?(liveProgram.fade?")
 # Nothing goes black before a drop any more, in no genre and with no scene
@@ -50,6 +50,4 @@ change("""       const camIndex=c.angle??0,progress=ease(clamp((dir.beat-I.s.b0*
 change("    const arc=dir.bridge;\n    if(arc?.pre){","    const arc=dir.bridge,ride=entryRide(A,entrySeed(project),songTime());\n    if(ride)for(let j=0;j<8;j++)frame[j]=lerp(frame[j]||0,ride.frame[j],ride.w);\n    else if(arc?.pre){")
 change("lerp(frame[j],lock[j],lyricFocus*(","lerp(frame[j],lock[j],lyricFocus*(ride?1-ride.w:1)*(")
 change("camLook.set(frame[3],frame[4],frame[5]);camera.lookAt(camLook);","camLook.set(frame[3],frame[4],frame[5]);camera.lookAt(camLook);if(ride&&frame[7])camera.rotateZ(frame[7]);")
-change("arc?.pre?(arc.dark?'Blackout vor dem Drop'","arc?.pre?(arc.swell!=null?'Licht wächst in den Drop':arc.dark?'Blackout vor dem Drop'")
-# Between two pulses the heads keep glowing
-change("shutter=directorLevels(h,dir,shutter);","shutter=Math.max(directorLevels(h,dir,shutter),entryBed(h,bridge));")
+change("arc?.pre?(arc.dark?'Blackout vor dem Drop'","arc?.pre?(arc.swell!=null?'Ruhe vor dem Drop':arc.dark?'Blackout vor dem Drop'")

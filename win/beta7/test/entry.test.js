@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const dir=path.join(__dirname,'..'),env=vm.createContext({console});
 vm.runInContext('let genre="trap",A=null;const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),lerp=(a,b,t)=>a+(b-a)*t,ease=x=>x*x*(3-2*x),TAU=Math.PI*2;'+
  ['engine.js','buildup.js','tempo.js','entry.js'].map(f=>fs.readFileSync(path.join(dir,f),'utf8')).join('\n')+
- ';globalThis.E={entryConfig,entryRides,entryPick,entryRide,entrySwell,entryLevel,entryHold,entryBed,entryGlow,entrySeed,entryColours,entryTint,entryPale,liHsl,liHueGap,buCalm,tpSteady}',env);
+ ';globalThis.E={entryConfig,entryRides,entryPick,entryRide,entrySwell,entryLevel,entryHold,entryGlow,entrySeed,entryColours,entryTint,entryPale,liHsl,liHueGap,buCalm,tpSteady,tpBeats,genre:g=>genre=g}',env);
 const {E}=env,p=60/140;
 // drops: beats on which they start
 const song=drops=>{const beats=Array.from({length:900},(_,i)=>i*p);return {beats,period:p,drops:drops.map(b=>({bar:b/4,bridge:{at:b*p,p,start:(b-24)*p,up:{dark:(b-2)*p},events:[{time:(b-2.5)*p,len:.1}]}}))}};
@@ -37,19 +37,17 @@ test('the camera never jumps, except where a ride is cut on the kick',()=>{
   }
  }
 });
-test('the light grows from the last pulse to the kick and nothing goes out',()=>{
- const plan=song([64]).drops[0].bridge,h={x:1};
+test('the breath before the drop is calm, steady and never black',()=>{
+ const plan=song([64]).drops[0].bridge;
  assert.equal(E.entrySwell(plan,plan.at-3*p),null);assert.equal(E.entrySwell(plan,plan.at),null);
- for(const pace of [0,1]){let last=0;
-  for(let s=.35;s<=1;s+=.05){const v=E.entryLevel(h,{swell:s,pace},0);assert.ok(v>=last-1e-9&&v>.1);last=v}
-  assert.ok(last>.8);assert.equal(E.entryLevel(h,{swell:0,pace},.4),.4)
+ for(const x of [-1,0,1])for(const before of [0,1]){let last=null;
+  for(let swell=0;swell<=1;swell+=.01){const v=E.entryLevel({x},{swell,age:2*swell},before);
+   if(last!==null)assert.ok(Math.abs(v-last)<.09,'step '+(v-last));if(2*swell>.5)assert.ok(v>.18&&v<.5,'level '+v);last=v}
  }
- for(const x of [-1,0,1])for(const voice of [null,0,1])assert.ok(E.entryHold({x},{draw:0,voice})>.15);
- for(const x of [-1,0,1])assert.ok(E.entryBed({x},{pre:true,mix:1})>.1);
- assert.equal(E.entryBed({x:0},null),0);assert.equal(E.entryBed({x:0},{pre:false,mix:1}),0)
+ for(const x of [-1,0,1])for(const voice of [null,0,1])assert.ok(E.entryHold({x},{draw:0,voice})>.15)
 });
 test('only the first bars of a drop glow on',()=>{
- const sys={drop:true,from:0};assert.equal(E.entryGlow(sys,0),1);assert.equal(E.entryGlow(sys,8),0);assert.equal(E.entryGlow({drop:true,from:8},0),0)
+ const sys={drop:true,from:0};assert.equal(E.entryGlow(sys,0),1);assert.equal(E.entryGlow(sys,8),0);assert.equal(E.entryGlow({drop:true,from:8},0),0);E.genre('house');assert.equal(E.entryGlow(sys,0),0);E.genre('trap')
 });
 
 // build-up with an onset and a kick every half beat that stops `gap` beats before the drop on beat 64
@@ -82,4 +80,12 @@ test('build-up and drop share a direction of colour, own colours stay',()=>{
  const cue=(idx,lab,a,b,edited={})=>({idx,s:{lab},opening:lab==='drop',edited,suggestion:{a,b},program:{a,b,...edited}});
  const a={phrases:[cue(0,'break','#00ff00','#00ff88'),cue(1,'build','#0000ff','#00ff00'),cue(2,'build','#0000ff','#00ff00',{a:'#123456'}),cue(3,'drop','#ff0000','#ff8800')]};E.entryTint(a);
  assert.equal(a.phrases[0].program.a,'#00ff00');assert.equal(a.phrases[1].program.a,'#ff0000');assert.equal(a.phrases[2].program.a,'#123456');assert.equal(a.phrases[3].program.a,'#ff0000')
+});
+test('an edit that leaves out half a beat moves the grid, an off-beat passage does not',()=>{
+ const fps=86,p=60/140,dur=170,line=(cut,off)=>{const on=new Float32Array(fps*dur+9),beats=[];for(let k=0,t=.3;t<dur-1;k++,t+=p){if(k===180)t+=cut*p;beats.push(t);if(off&&k>120&&k<180)on[Math.round((t+p/2)*fps)]=1;else on[Math.round(t*fps)]=1;on[Math.round((t+p/2)*fps)]+=.2}return {on,beats}};
+ const a=line(.5),g=E.tpBeats(a.on,fps,dur,140,()=>1,()=>0,true);assert.ok(g);
+ const near=t=>Math.min(...g.beats.map(x=>Math.abs(x-t)));assert.ok(a.beats.filter(t=>near(t)<.03).length>.97*a.beats.length);
+ assert.equal(E.tpBeats(line(0).on,fps,dur,140,()=>1,()=>0,true),null);
+ assert.equal(E.tpBeats(line(0,true).on,fps,dur,140,()=>1,()=>0,true),null);
+ assert.equal(E.tpBeats(a.on,fps,dur,140,()=>1,()=>0),null)
 });

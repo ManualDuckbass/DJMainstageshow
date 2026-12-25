@@ -10,7 +10,8 @@ const tempoConfig={
  other:1.6,            // how much better a different tempo must fit
  apart:.025,same:.012, // smallest real change, tolerance inside a passage
  least:4,              // windows in a row that must agree
- steady:{off:.12,share:.05,keep:.8} // exact grid: beats this far off it (share of a beat), share of such beats that shows a slip, share of the onsets it has to collect
+ steady:{off:.12,share:.05,keep:.8,local:.6}, // exact grid: beats this far off it (share of a beat), share of such beats that shows a slip, share of the onsets it has to collect in all and in every passage
+ cut:{window:12,hop:3,off:.1,near:.07,old:.15,stay:.65,least:5} // a cut inside the beat: smallest shift, spread of the new place (shares of a beat), share of later windows on the old and on the new place
 };
 // Steady passages: [{from,to,bpm}] in seconds, or null when the tempo does not change.
 function tpParts(on,fps,bpm){
@@ -65,9 +66,32 @@ function tpDown(beats,level){
  const share=x=>{const s=x.reduce((p,q)=>p+q,0)||1;return x.map(v=>v/s)},p=share(turn),q=share(rise),all=p.map((v,o)=>v+q[o]);
  return all.indexOf(Math.max(...all))
 }
+// Cuts in a track of one tempo: an edit that leaves out half a beat moves every beat after it.
+// Off-beat passages do the same for a while, but they come back. A cut stays until the end.
+function tpCuts(on,fps,dur,bpm){
+ const q=tempoConfig.cut,parts=[];let from=0;
+ for(let guard=0;guard<6;guard++){
+  const f=tpFit(on,fps,{from,to:Math.min(dur,from+Math.max(40,(dur-from)/2)),bpm}),p=f.period,L=p*fps,wins=[];
+  const place=(a,z,d)=>{let s=0;for(let k=Math.ceil((a-f.start-d*p)/p);;k++){const t=f.start+(k+d)*p;if(t>=z)break;const i=Math.round(t*fps);if(i>0)s+=Math.max(on[i-1]||0,on[i]||0,on[i+1]||0)}return s};
+  for(let a=from;a+q.window<=dur;a+=q.hop){let best=0,at=0;const n=Math.round(L);for(let k=0;k<n;k++){const s=place(a,a+q.window,k/n);if(s>best){best=s;at=k/n}}wins.push({a,at,sure:best>1.15*place(a,a+q.window,0)})}
+  const gap=(x,y)=>{const d=Math.abs(x-y)%1;return Math.min(d,1-d)};let cut=null;
+  for(let i=1;i+q.least<=wins.length&&!cut;i++){
+   if(gap(wins[i].at,0)<q.off||!wins[i].sure||gap(wins[i-1].at,0)>=q.off&&gap(wins[i-1].at,wins[i].at)<q.near)continue;
+   const rest=wins.slice(i),share=d=>rest.filter(w=>gap(w.at,d)<q.near).length/rest.length;
+   if(share(wins[i].at)>=q.stay&&share(0)<=q.old)cut={d:wins[i].at,a:wins[i].a}
+  }
+  if(!cut)break;
+  // The moment of the cut: before it the old place fits better, after it the new one.
+  let best=-Infinity,when=cut.a,sum=0;
+  for(let t=Math.max(from+2,cut.a-q.window);t<cut.a+q.window;t+=p){if(sum>best){best=sum;when=t}sum+=place(t,t+p,0)-place(t,t+p,cut.d)}
+  if(when-from<8||dur-when<8)break;
+  parts.push({from,to:when-.5*p,bpm:f.bpm});from=when+.5*p
+ }
+ return parts.length?[...parts,{from,to:dur,bpm:parts[0].bpm}]:null
+}
 // down = how the first beat of the bar is found, by default from the loudness of the beats
-function tpBeats(on,fps,dur,bpm,level,down1=tpDown){
- const parts=tpParts(on,fps,bpm);if(!parts)return null;
+function tpBeats(on,fps,dur,bpm,level,down1=tpDown,cuts=false){
+ const parts=tpParts(on,fps,bpm)||(cuts?tpCuts(on,fps,dur,bpm):null);if(!parts)return null;
  const out=[];let bar=0,first=0; // position in the bar of the next beat
  parts.forEach((part,i)=>{
   const f=tpFit(on,fps,part),from=i?part.from:0,to=i===parts.length-1?dur+f.period:part.to,own=[];
@@ -95,7 +119,10 @@ function tpSteady(on,fps,dur,bpm,beats){
  if(off.length<q.share*beats.length)return null;
  for(let t=f.start-Math.floor(f.start/p+.05)*p;t<dur+p;t+=p)out.push(t);
  const near=t=>{const i=Math.round(t*fps);let m=0;for(let k=i-2;k<=i+2;k++)m=Math.max(m,on[k]||0);return m},mean=x=>x.reduce((s,t)=>s+near(t),0)/x.length;
- return mean(out)<q.keep*mean(Array.from(beats))?null:{beats:out,bpm:f.bpm}
+ if(mean(out)<q.keep*mean(Array.from(beats)))return null;
+ // It must not lose a single passage: a cut inside the beat fits the first half only.
+ for(let a=0;a+12<=dur;a+=6){const own=x=>mean(x.filter(t=>t>=a&&t<a+12));if(own(out)<q.local*own(Array.from(beats)))return null}
+ return {beats:out,bpm:f.bpm}
 }
 // A drop whose first bar is much weaker than the next ones starts one bar later.
 function tpPickup(lab,level){

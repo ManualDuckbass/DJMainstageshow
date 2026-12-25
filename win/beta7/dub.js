@@ -98,6 +98,12 @@ function dubListen(env,beats,bars,dur){
  });
  return {lab,half}
 }
+// Sections of a half-time track that plays in another genre. Null unless most bars of its drops are in half-time.
+function dubForeign(env,beats,bars,dur){
+ const {lab,half}=dubListen(env,beats,bars,dur);if(!lab)return null;
+ const drop=lab.flatMap((x,k)=>x==='drop'?[half[k]]:[]);
+ return drop.filter(Boolean).length>=.75*drop.length?lab:null
+}
 
 /* ---------- which track is heard this way ---------- */
 function dubWanted(id,j){
