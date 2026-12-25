@@ -3,7 +3,7 @@ const dir=path.join(__dirname,'..');
 const env=vm.createContext({console,lowerHit:(a,t)=>{let l=0,r=a.length;while(l<r){const m=l+r>>1;if(a[m]<t)l=m+1;else r=m}return l}});
 vm.runInContext('let A=null;const project={},FX={strobe:true,laser:true};const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),lerp=(a,b,t)=>a+(b-a)*t,ease=x=>x*x*(3-2*x),TAU=Math.PI*2;'+
  ['engine.js','drops.js'].map(f=>fs.readFileSync(path.join(dir,f),'utf8')).join('\n')+
- ';globalThis.D={dpPlan,dpFigures,dpRiffs,dpLasers,dpPoses,dpStep,dpHits,dpInstruments,dropConfig,dpLaserRay,dpListen,dpPose,dpWay,dpHalf,dpHalfTime,dpHalfRuns,dpZone,dpRaces,play:(a,dir,h,t)=>{A=a;const x=dpFrame(dir,t);return x&&[x,h.map(q=>dpLevel(q,dir,x))]}}',env);
+ ';globalThis.D={dpPlan,dpFigures,dpRiffs,dpLasers,dpPoses,dpStep,dpHits,dpInstruments,dropConfig,dpLaserRay,dpListen,dpPose,dpWay,dpHalf,dpHalfTime,dpHalfRuns,dpZone,dpRaces,dpForms,dpHarpRay,dpGates,dpAnswer,dpOpening,play:(a,dir,h,t)=>{A=a;const x=dpFrame(dir,t);return x&&[x,h.map(q=>dpLevel(q,dir,x))]}}',env);
 const {D}=env;
 // drops: list of lengths in bars. claps / offs switch the instruments on.
 function song(drops,{period=60/130,claps=true,offs=true,lab='drop',hi=()=>.3,extra=[]}={}){
@@ -159,14 +159,15 @@ test('a drop that turns from half-time into a straight beat changes its riffs th
 test('the six zones are equal parts of the rig',()=>{
  const n=[0,0,0,0,0,0];for(const h of rig)n[D.dpZone(h)]++;assert.ok(Math.max(...n)<=9&&Math.min(...n)>=4,n+'')
 });
-test('the snare lights the whole rig and it is dark in between',()=>{
+test('the heads leave the lasers alone and light the whole rig on the snare of the answer',()=>{
  for(let seed=1;seed<=12;seed++){
   const [a,p,,ev]=halfSong(16),pics=D.dpPlan(a,p,seed,'trap');
   for(const plan of p){const c=plan.c,x=c.direction.sys;
    for(const [t,v] of ev.snare.filter(q=>q[1]===1&&q[0]>=a.beats[4*c.i]&&q[0]<a.beats[4*c.end]-4*a.period)){
     const at=u=>{const l=D.play(a,{c,flow:flowAt(a,u)},rig,u)[1];return l.reduce((s,q)=>s+q,0)/l.length},hit=at(t+.03),before=at(t-.06);
-    if(!D.dpHalf[x.riff].solo)assert.ok(hit>.55,seed+' '+x.riff+' '+hit);
-    if(['slam','empty','beamrun'].includes(x.riff))assert.ok(before<.3*hit,seed+' '+x.riff+' '+before)
+    const b=D.play(a,{c,flow:flowAt(a,t+.03)},rig,t+.03)[0].b;
+    if(!D.dpHalf[x.riff].solo){if(D.dpAnswer(x,b))assert.ok(hit>.55,seed+' '+x.riff+' '+hit);else assert.ok(hit<.35&&before<.02,seed+' '+x.riff+' '+hit+' '+before)}
+    if(D.dpAnswer(x,b)&&['slam','empty','beamrun'].includes(x.riff))assert.ok(before<.3*hit,seed+' '+x.riff+' '+before)
    }}
  }
 });
@@ -181,21 +182,34 @@ test('never more than three flashes of the rig in one second, however fast the m
   for(const [t,riff] of flashes){const n=flashes.filter(q=>q[0]>=t&&q[0]<t+.98).length;assert.ok(n<=3,JSON.stringify(o)+' '+seed+' '+riff+' '+n+' ab '+t.toFixed(2))}
  }
 });
-// The real laser emitters: six above, six below, nine beams each
-const emitters=[...[-10.6,-6.4,-2.2,2.2,6.4,10.6].map(x=>({p:{x,y:10,z:-13},top:true})),...[-9.4,-5.6,5.6,9.4,-11.4,11.4].map(x=>({p:{x,y:.95,z:-11.6},top:false}))];
-const lasers=(a,c,t)=>{const x=D.play(a,{c,flow:flowAt(a,t)},rig.slice(0,1),t)[0],o=[];for(const e of emitters)for(let j=0;j<9;j++){const ray={};ray.on=D.dpLaserRay(x,ray,e,j,e.top);o.push(ray)}return o};
-test('lasers in a half-time drop are fast, open on the snare and never flicker as a whole',()=>{
+// The laser row (ten emitters, two beams each) and the inner pair of the truss
+const row=(a,c,t)=>{const x=D.play(a,{c,flow:flowAt(a,t)},rig.slice(0,1),t)[0],o=[];for(let n=0;n<10;n++)for(const j of [0,1])o.push(D.dpHarpRay(x,n,j));for(const s of [-1,1])for(let j=0;j<9;j++)o.push(D.dpHarpRay(x,null,j,s));return o};
+test('the laser row builds ordered pictures of few beams, moves on the hits and never flickers as a whole',()=>{
  for(const grid of [140,70])for(let seed=1;seed<=12;seed++){
-  const [a,p,,ev]=halfSong(16,{grid,roll:16});D.dpPlan(a,p,seed,'trap');let way=0,time=0,last=null,lo=9,hi=0,up=false;const flashes=[];
-  for(const {c} of p){assert.equal(c.direction.sys.race.length,2);for(let t=a.beats[4*c.i];t<a.beats[4*c.end];t+=1/60){
-   const l=lasers(a,c,t),v=l.reduce((s,q)=>s+q.on,0)/30;assert.ok(l.filter(q=>q.on>0).length<=30);assert.ok(l.every(q=>Number.isFinite(q.yaw+q.el)&&q.on>=0&&q.on<=1));
-   if(last){way+=l.reduce((s,q,i)=>s+Math.hypot(q.yaw-last[i].yaw,q.el-last[i].el),0)/l.length;time+=1/60}last=l;
-   if(!up){lo=Math.min(lo,v);if(v>lo+.25){up=true;hi=v;flashes.push(t)}}else{hi=Math.max(hi,v);if(v<hi-.25){up=false;lo=v}}
-  }}
-  assert.ok(way/time>2,seed+' '+way/time);for(const t of flashes)assert.ok(flashes.filter(q=>q>=t&&q<t+.98).length<=3,seed+' '+t);
-  for(const {c} of p)for(const [t] of ev.snare.filter(q=>q[1]===1&&q[0]>a.beats[4*c.i]&&q[0]<a.beats[4*c.end]-4*a.period)){
-   const on=u=>lasers(a,c,u).reduce((s,q)=>s+q.on,0)/30;assert.ok(on(t+.03)>.6&&on(t-.04)<.05,seed+' '+on(t+.03)+' '+on(t-.04))
-  }
+  const [a,p,,ev]=halfSong(16,{grid,roll:16});D.dpPlan(a,p,seed,'trap');let lo=9,up=false,hi=0,moves=0,last=null,time=0;const flashes=[];
+  for(const {c} of p){const sys=c.direction.sys;assert.equal(sys.harp.length,2);assert.notEqual(sys.harp[0],sys.harp[1]);
+   for(let t=a.beats[4*c.i];t<a.beats[4*c.end];t+=1/60){
+    const l=row(a,c,t),on=l.filter(Boolean),v=on.reduce((s,q)=>s+q.on,0)/12;time+=1/60;
+    assert.ok(on.length<=20&&on.every(q=>Number.isFinite(q.lean)&&Math.abs(q.lean)<1.1&&q.on<=1));
+    if(!on.some(q=>q.white>.05))assert.ok(on.length<=10,seed+' '+on.length);
+    // mirrored, or all beams parallel
+    const f=l.slice(0,20).filter((q,i)=>i%2===0);if(f.every(Boolean))assert.ok(f.every((q,i)=>Math.abs(q.lean+f[9-i].lean)<1e-6)||f.every(q=>Math.abs(q.lean-f[0].lean)<1e-6),sys.harp+'');
+    const now=on.map(q=>q.lean.toFixed(3)).join();if(last!==null&&now!==last)moves++;last=now;
+    if(!up){lo=Math.min(lo,v);if(v>lo+.25){up=true;hi=v;flashes.push(t)}}else{hi=Math.max(hi,v);if(v<hi-.25){up=false;lo=v}}
+   }}
+  assert.ok(moves/time>10,seed+' '+moves/time);
+  for(const t of flashes)assert.ok(flashes.filter(q=>q>=t&&q<t+.98).length<=3,seed+' '+t)
+ }
+});
+test('beams go on and off in sixteenths, every drop has its own patterns',()=>{
+ for(const [id,g] of Object.entries(D.dpGates))for(const N of [10,9]){
+  const seen=new Set(),n=[];for(let k=0;k<40;k++){let c=0;for(let i=0;i<N;i++)if(g.lit(i,N,k,k/4)){c++;seen.add(i)}n.push(c)}
+  assert.equal(seen.size,N,id);if(!['chop','build'].includes(id))assert.ok(Math.min(...n)>=2&&Math.max(...n)-Math.min(...n)<=1,id+' '+n)
+ }
+ for(let seed=1;seed<=20;seed++){
+  const [a,p]=halfSong(32),s2={...p[0].c.s,b0:24,b1:40};p[0].c.s.b1=24;for(const x of p)if(x.c.i>=24)x.c.s=s2;
+  const pics=D.dpPlan(a,p,seed,'trap'),two=pics.filter(x=>x.from===0);assert.equal(two.length,2);
+  assert.notDeepEqual([...two[0].gates],[...two[1].gates]);assert.ok(new Set(pics.flatMap(x=>[...x.gates])).size>=6)
  }
 });
 test('fast lasers belong to Trap and Dubstep and move without jumps when the speed changes',()=>{
