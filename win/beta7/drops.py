@@ -3,7 +3,7 @@ change('function buildDirection(a,p,g){',Path('drops.js').read_text()+'\nfunctio
 change(' liEffects(plans,p.seed,genre,x=>x.c.direction.at);',' liEffects(plans,p.seed,genre,x=>x.c.direction.at);\n dpPlan(a,plans,p.seed,genre,p.dirVariations);')
 change(" dir.accent=FX.strobe?liAccentAt(d.plan,t):null;"," dir.accent=FX.strobe?liAccentAt(d.plan,t):null;\n const sys=dir.sys=dpFrame(dir,t);\n // One operator: the free accents pause while the system plays, lasers stay in reserve in grooves.\n if(sys){if(dir.accent?.kind!=='blind')dir.accent=null;if(!sys.sys.drop&&!own.laser){dir.l='off';dir.lv=0}}")
 change("  geometry.cue={l,flow:dir.flow,beat}\n }","""  geometry.cue={l,flow:dir.flow,beat,sys}
-  if(sys)dir.wall*=(dpAll[sys.sys.riff].wall??1)*(sys.fill==='dark'&&sys.part>=1?0:1)*(1+.4*sys.flash);
+  if(sys)dir.wall*=(dpAll[sys.sys.riff].wall??1)*(dpHarpOn(sys)&&!dpAnswer(sys.sys,sys.b)&&!dpOpening(sys.sys,sys.b)?dropConfig.half.wall:1)*(sys.fill==='dark'&&sys.part>=1?0:1)*(1+.4*sys.flash);
   if(sys&&dir.accent?.kind!=='cut'&&!dir.bridge?.hold){dir.l=FX.laser?'music':'off';dir.lv=FX.laser?dropConfig.laserLevel*(dir.club?1:.94):0}
  }""")
 change('function directRay(cue,lp,ray,on,pair,sx,kk,top){','function directRay(cue,lp,ray,on,pair,sx,kk,top,em,j){\n if(cue.sys)return dpLaserRay(cue.sys,ray,em,j,top);')
@@ -21,4 +21,23 @@ change('bindLead();bindBuild();','bindLead();bindBuild();bindDrops();')
 # Wall and strobes follow the riff: sparse pictures stay sparse
 change('if (S.dropT < .1) st = .9;',"if(dir?.sys){const q=dpAll[dir.sys.sys.riff];if(q.calm)st=0;if(dir.sys.fill==='dark'&&dir.sys.part>=1)st=0}if (S.dropT < .1) st = .9;")
 # Half-time drops: strobes only on the snare, together with the whole rig
-change("  if(liveProgram&&liveProgram.strobe!=='auto')st=","  if(dir?.sys?.f.half&&dir.sys.stage>1&&!dir.bridge?.pre&&FX.strobe)st=live*GAIN*dropConfig.half.strobe*dir.sys.f.snare;\n  if(liveProgram&&liveProgram.strobe!=='auto')st=")
+change("  if(liveProgram&&liveProgram.strobe!=='auto')st=","  if(dir?.sys?.f.half&&dir.sys.stage>1&&(!dpHarpOn(dir.sys)||dpAnswer(dir.sys.sys,dir.sys.b))&&!dir.bridge?.pre&&FX.strobe)st=live*GAIN*dropConfig.half.strobe*dir.sys.f.snare;\n  if(liveProgram&&liveProgram.strobe!=='auto')st=")
+# The laser row for half-time drops: ten small projectors on the floor behind the desk, one thick beam each
+change("for (const e of EMIT) { box(.42, .2, .5, blackMetal,","for (let n = 0; n < 10; n++) EMIT.push({p: V((n - 4.5) * 2.3, .42, -10.4), yaw: 0, top: false, row: n});\nfor (const e of EMIT) { box(.42, .2, .5, blackMetal,")
+change('const aStart = dyn(LN, 3), aEnd = dyn(LN, 3), aCol = dyn(LN, 4);','const aStart = dyn(LN, 3), aEnd = dyn(LN, 3), aCol = dyn(LN, 4), aWide = dyn(LN, 1); lGeo.setAttribute(\'aWide\', aWide); const rowColour = new THREE.Color();')
+change('attribute vec3 aStart,aEnd; attribute vec4 aCol;','attribute vec3 aStart,aEnd; attribute vec4 aCol; attribute float aWide;')
+change('float w=max(.026,dc*uPx*2.85);','float w=max(.026,dc*uPx*2.85)*(1.+aWide);')
+change("""      if(manual){
+        yaw=em.yaw+(yaw-em.yaw)*sc.spread*.01;""","""      const x=geometry?.cue?.sys,row=em.row!==undefined,harp=dpHarpOn(x)&&!dir.c.edited.laser&&lp==='music';
+      let mark=null;
+      if(row){
+        mark=harp?dpHarpRay(x,em.row,j):null;on=mark?mark.on:0;tg=null;
+        if(mark){const w=Math.sin(mark.lean),y=Math.cos(mark.lean);yaw=Math.atan2(w,.1);el=Math.atan2(y,Math.hypot(w,.1))}
+      }else if(harp&&on)mark=dpHarpRay(x,null,j,sx);
+      aWide.array[n]=mark?1.5:0;
+      if(manual){
+        yaw=em.yaw+(yaw-em.yaw)*sc.spread*.01;""")
+change('const c = manual?(sc.laserColor','const c = mark?rowColour.copy(dpRowColour(x.sys,S.A,S.B)).lerp(white,.85*mark.white).multiplyScalar(1.6):manual?(sc.laserColor')
+change('aStart.needsUpdate = aEnd.needsUpdate =','aWide.needsUpdate = aStart.needsUpdate = aEnd.needsUpdate =')
+# The haze takes the colour of the row, as it does in a dark hall
+change('fg.uFog.value.r += S.fire * .5 + st * .10;',"if(dpHarpOn(dir?.sys)){const x=dir.sys,l=dpHarpRay(x,0,0)||dpHarpRay(x,null,1,1),k=l?dropConfig.half.haze*l.on*lv*live*GAIN:0;tmpC.copy(dpRowColour(x.sys,S.A,S.B)).lerp(white,.5*(l?.white||0));fg.uFog.value.r+=tmpC.r*k;fg.uFog.value.g+=tmpC.g*k;fg.uFog.value.b+=tmpC.b*k}\n  fg.uFog.value.r += S.fire * .5 + st * .10;")

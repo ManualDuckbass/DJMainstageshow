@@ -39,6 +39,10 @@ const dropConfig={
   strobe:.45,      // strobes on the snare
   laser:[.8,.7],   // lasers between the snares: steady light, share of it while the music is thin
   gap:.2,          // beats of laser darkness before a snare
+  snap:.09,        // seconds in which the laser row swings into its next formation
+  answer:14,       // beats of sixteen that belong to the lasers, the rest is the answer of the other lights
+  wall:.35,        // LED wall while the lasers play
+  haze:.35,        // how much the haze takes the colour of the laser row
   ends:{run:1,dark:1.5,'':1.2}
  },
  // Bigger = more often. Missing entries count as 1.
@@ -98,6 +102,45 @@ const dpRaces={
 };
 // Position in beats of the 140 grid. The last beat of every second bar runs twice as fast.
 const dpRaceBeat=(sys,f,b)=>{const q=sys.hits.slow?2*b:b,u=((q%8)+8)%8;return f.half?q+Math.max(0,u-7):.5*q};
+
+// The laser row: ten single beams side by side on the floor behind the desk. All of them build one formation,
+// stand still and swing into the next one on the following hit. The picture is always mirrored or parallel.
+// e: u = place in the row -1..1, s = side, w = +1/-1 for neighbours. Returns the lean from the vertical in rad.
+const dpRow=Array.from({length:10},(_,n)=>({n,u:(n-4.5)/4.5,s:n<5?-1:1,w:n%2?1:-1}));
+const dpForms={
+ harp:   {name:'Harfe',steps:[.12,.5,.28,.66],lean:(e,v)=>e.u*v},
+ lattice:{name:'Gitter',steps:[.5,.2,.36,-.3],lean:(e,v)=>e.w*v},
+ tent:   {name:'Zelt',steps:[.3,.75,.5,.9],lean:(e,v)=>-e.u*v},
+ lines:  {name:'Parallelen',steps:[.4,-.4,.2,-.2],lean:(e,v)=>v},
+ blocks: {name:'zwei Bündel über Kreuz',steps:[.42,.2,-.18,.32],lean:(e,v)=>-e.s*v},
+ zigzag: {name:'Zickzack',steps:[.12,.26,-.12,-.26],lean:(e,v)=>e.w*v+e.u*.22},
+ // One point above the desk instead of the row: the two inner emitters of the truss, nine beams.
+ point:  {name:'Strahlen aus einem Punkt',top:true,steps:[1,.45,.75,.25],lean:(e,v)=>e.k*v}
+};
+// Which formation plays and where its beams are between two hits.
+function dpForm(sys,f,b,e){
+ const r=sys.hits.slow?2*b:b,id=sys.harp[Math.floor(Math.max(0,r)/8+1e-6)%2],F=dpForms[id],n=F.steps.length,at=k=>F.lean(e,F.steps[((k*sys.flip+sys.offset)%n+n)%n]);
+ return {id,top:!!F.top,lean:lerp(at(f.mv-1),at(f.mv),ease(clamp(f.mvAge/dropConfig.half.snap)))}
+}
+// Lasers and the other lights take turns: the first hit of a drop and the end of every four bars belong to everybody else.
+const dpAnswer=(sys,b)=>{const r=sys.hits.slow?2*b:b;return ((r%16)+16)%16>=dropConfig.half.answer-.02};
+const dpOpening=(sys,b)=>sys.from===0&&(sys.hits.slow?2*b:b)<.9;
+// One colour per picture. White is kept for the snare, so a pale colour of the palette is skipped.
+function dpRowColour(sys,a,b){
+ const pale=c=>Math.min(c.r,c.g,c.b)>.45*Math.max(c.r,c.g,c.b),q=sys.flip>0?a:b,other=q===a?b:a;return pale(q)&&!pale(other)?other:q
+}
+const dpHarpOn=x=>!!(x&&x.f.half&&x.sys.harp&&FX.strobe);
+// n = place in the row or null for the truss, j = beam of the emitter. Null = this beam is dark.
+function dpHarpRay(x,n,j,side){
+ const {sys,f}=x,C=dropConfig.half,row=n!==null;
+ if(dpAnswer(sys,x.b)||x.fill&&x.fill!=='music'&&x.part>=1||f.toSnare<C.gap)return null;
+ const e=row?dpRow[n]:{k:side*(j+.5)/4.5-side*.5/4.5,s:side,u:0,w:1},q=dpForm(sys,f,x.b,e);
+ if(q.top===row||!row&&(j>4||j===0&&side>0))return null;
+ const thin=x.stage<2,near=row?Math.min(n,9-n):0;
+ if(row&&(thin&&near%2||j>1||j===1&&!(f.snare>.05&&x.stage>1)))return null; // thin music: six beams. Snare: every beam gets its mirror image
+ const alive=Math.max(f.sound,1-ease(clamp(f.age/A.period-1))),on=Math.max(j===1&&row?0:alive*lerp(C.laser[0],1,f.step),f.snare);
+ return on>.01?{lean:j===1&&row?-q.lean:q.lean,down:!row,on:on*(thin?C.laser[1]:1),white:f.snare}:null
+}
 
 /* ---------- riffs ---------- */
 // lamps(g,z,f,s) -> [level, colour]; g group, z zone 0..3 from the centre outwards, s side.
@@ -189,7 +232,10 @@ function dpHalfTime(a,s){
   const t=a.beats[b],len=(a.beats[b+1]??t+p)-t;for(let k=0;k<grid;k++)if(close(hats,t+k*len/grid,.1*len))on++;
   if(a.env?.mid){let lo=9,hi=0;for(let i=Math.floor(t*a.env.fps);i<(t+len)*a.env.fps;i++){const v=a.env.mid[i]||0;lo=Math.min(lo,v);hi=Math.max(hi,v)}if(hi>.1){depth+=(hi-lo)/hi;n++}}
  }
- return {half:true,slow,big:big.map(x=>x[0]),bigSnare:big.map(x=>x[1]),step,hats,hatShare:on/(4*bars*grid),wobble:n>2*bars?depth/n:0}
+ // Moves of the laser row: every hit, and an eighth of the grid where nothing is hit.
+ const moves=[...step];for(let b=4*s.b0;b<4*s.b1;b++){const t=a.beats[b],len=(a.beats[b+1]??t+p)-t;for(let k=0;k<grid;k++){const u=t+k*len/grid;if(!close(step,u,.4*len/grid))moves.push(u)}}
+ moves.sort((x,y)=>x-y);
+ return {half:true,slow,moves,big:big.map(x=>x[0]),bigSnare:big.map(x=>x[1]),step,hats,hatShare:on/(4*bars*grid),wobble:n>2*bars?depth/n:0}
 }
 // A section may start in half-time and turn into a straight beat, so every four bars are heard on their own.
 function dpHalfRuns(a,s){
@@ -276,7 +322,11 @@ function dpPlan(a,plans,seed,genre,variations){
    if(half){if(move==='snap')pic.pace=liPick(rng,[[2,1.2+heat],[4,.8]]);if(m.slow)pic.pace/=2;pic.end=liPick(rng,Object.entries(half.ends))}
    if(genre==='trap'&&drop){ // two laser moves per picture, two bars each
     const own=liRandom(seed,'laser-race',c.i,again),last=pictures.at(-1)?.race?.[1],draw=not=>liPick(own,Object.keys(dpRaces).map(id=>[id,id===not?0:1]));
-    const one=draw(last);pic.race=[one,draw(one)]
+    const one=draw(last);pic.race=[one,draw(one)];
+    if(half){
+     const old=pictures.at(-1)?.harp?.[1],form=not=>liPick(own,Object.keys(dpForms).map(id=>[id,id===not?0:id==='harp'||id==='lattice'?1.5:id==='point'?(first?.2:.8):1])),h=form(old);
+     pic.harp=[h,form(h)];pic.accent=liPick(own,[['back',1.4],['ring',1]])
+    }
    }
    if(home)used.fig[used.fig.length-1]=pic.fig;
    pictures.push(pic)
@@ -287,7 +337,7 @@ function dpPlan(a,plans,seed,genre,variations){
   const riff=dpAll[pic.riff];
   d.sysWhy=(pic.from===into?'Neues Bild: ':'Bild bleibt: ')+dpFigures[pic.fig].name+', '+riff.name+'.'+(ear.news[into]?' Gehört: '+ear.news[into]+'.':'')+
    (!drop?(st>was?' Eine Gruppe mehr.':' Laser bleiben für den Drop.'):riff.all||riff.solo?'':first?' Erster Schlag mit vollem Rig.':st<2?(pic.race&&half?' Nur wenige Laser laufen weiter.':' Laser gehen in Reserve.'):was<2?' Die Laser kommen zurück.':st>was?' Volles Rig.':'')+
-   (pic.race&&pic.from===into?' Schnelle Laser: '+pic.race.map(id=>dpRaces[id].name).join(', dann ')+'.':'')+
+   (pic.race&&pic.from===into?' Laser: '+(pic.harp||pic.race).map(id=>(dpForms[id]||dpRaces[id]).name).join(', dann ')+'.':'')+
    (ear.fills.slice(into,into+c.end-c.i).some(x=>x>=0)?' Der Kick-Fill läuft über das Rig.':'')
  }
  return pictures
@@ -316,7 +366,7 @@ function dpHits(a,sys,flow,t,start){
 function dpHalfHits(a,sys,flow,t,start){
  const m=sys.hits,p=m.slow?a.period/2:a.period,shape=(age,len)=>age<len?1-ease(clamp((age/len-.3)/.7)):0;
  const at=list=>{const i=lowerHit(list,t+1e-4)-1;return {i:Math.max(0,i),age:i<0?1e6:t-list[i],gap:(list[i+1]??1e6)-(list[i]??t)}};
- const big=at(m.big),step=at(m.step),hat=at(m.hats),snare=big.age<1e6&&m.bigSnare[big.i],hit=shape(big.age,Math.min(snare?.34:.26,.8*big.gap));
+ const big=at(m.big),step=at(m.step),hat=at(m.hats),mv=at(m.moves),snare=big.age<1e6&&m.bigSnare[big.i],hit=shape(big.age,Math.min(snare?.34:.26,.8*big.gap));
  let wob=0,sound=0;
  if(a.env?.mid){
   const e=a.env,v=i=>((e.mid[i-1]||0)+(e.mid[i]||0)+(e.mid[i+1]||0))/3,c=Math.floor(t*e.fps),w=Math.round(p*e.fps);let lo=9,hi=0;
@@ -325,7 +375,7 @@ function dpHalfHits(a,sys,flow,t,start){
  }
  const n=Math.max(0,Math.floor(dpBeat(a,t)-start)),age=Math.min(big.age,step.age);
  const ahead=m.bigSnare[big.i+(big.age<1e6?1:0)]?m.big[big.i+(big.age<1e6?1:0)]-t:9;
- return {half:true,toSnare:ahead/p,kick:snare?0:hit,snare:snare?hit:0,step:shape(step.age,Math.min(.24,.95*step.gap)),sn:step.i,small:step.age<big.age-.03,hat:shape(hat.age,Math.min(.16,.95*hat.gap)),hn:hat.i,
+ return {half:true,mv:mv.i,mvAge:mv.age,toSnare:ahead/p,kick:snare?0:hit,snare:snare?hit:0,step:shape(step.age,Math.min(.24,.95*step.gap)),sn:step.i,small:step.age<big.age-.03,hat:shape(hat.age,Math.min(.16,.95*hat.gap)),hn:hat.i,
   wob,sound,clap:0,off:0,v:1,n,bar:Math.floor(n/4),age,gap:0,seq:step.i,run:!!flow.run,quiet:age>2.4*p&&sound<.3}
 }
 // Step of the figure at a musical position. It changes shortly before the hit it belongs to.
@@ -393,7 +443,10 @@ function dpFrame(dir,t){
 }
 // Half-time: the riff plays between the snares, fast kicks and fills run through the zones.
 function dpHalfLevel(h,x,riff,s){
- const {sys,f,stage}=x,z=dpZone(h),spare=stage<2&&h.type===sys.rest||stage<1&&h.type==='outer';
+ const {sys,f,stage}=x,z=dpZone(h);
+ // While the laser row plays, the heads stay dark. Only one group marks every second snare.
+ if(dpHarpOn(x)&&!riff.solo&&!dpAnswer(sys,x.b)&&!dpOpening(sys,x.b))return [h.type===sys.accent&&Math.floor((sys.hits.slow?2:1)*x.b/4+1e-6)%2?.55*f.snare:0,2];
+ const spare=stage<2&&h.type===sys.rest||stage<1&&h.type==='outer';
  let [level,colour]=!riff.calm&&(f.run||x.fill==='music')?dpHalf.gun.lamps(h.type,z,f,s):riff.lamps(h.type,z,f,s);
  if(!riff.calm)level=Math.max(level,dropConfig.half.rest,.8*x.push*f.kick); // first bars: the kick has everybody
  if(spare)level*=.5;
@@ -431,7 +484,7 @@ function dpLevel(h,d,x){
  if(f.quiet)level=Math.max(level,(h.type===sys.rest?.12:.3)+.08*Math.sin(TAU*(x.b/8+.3*Math.abs(h.x))));
  level*=x.ride*(1+.05*Math.sin(h.i*5.1+h.type.length)); // lamps age differently
  if(!FX.strobe)level=lerp(riff.solo?.25:.55,level,.15);
- else if(x.flash){level=Math.max(level,1.1*x.flash);if(x.flash>.35)colour=2}
+ else if(x.flash&&(!dpHarpOn(x)||riff.solo||dpAnswer(sys,x.b))){level=Math.max(level,1.1*x.flash);if(x.flash>.35)colour=2}
  if(d.accent?.kind==='cut')level=0;
  if(d.bridge?.hit)level=Math.max(level,1.18*d.bridge.hit);
  if(e.section===undefined)h.C=colour===2?2:colour;
@@ -442,6 +495,10 @@ function dpLaserRay(x,ray,em,j,top){
  const q=dpLasers[dpFigures[x.sys.fig].laser]({x:em.p.x/11.4,s,k:j/4-1,j,top},v);
  if(!Array.isArray(q)){const dx=q.at[0]-em.p.x,dy=q.at[1]-em.p.y,dz=q.at[2]-em.p.z;ray.yaw=Math.atan2(dx,dz);ray.el=Math.atan2(dy,Math.hypot(dx,dz))}
  else [ray.yaw,ray.el]=q;
+ if(dpHarpOn(x)){ // the row plays, of the other emitters only the inner pair of the truss joins in
+  const r=top&&Math.abs(em.p.x)<3?dpHarpRay(x,null,j,s):null;if(!r)return 0;
+  const y=-Math.cos(r.lean)*.8,z=.6,w=Math.sin(r.lean)*1.1;ray.yaw=Math.atan2(w,z);ray.el=Math.atan2(y,Math.hypot(w,z));return r.on
+ }
  const f=x.f,riff=dpAll[x.sys.riff],race=FX.strobe&&x.sys.race;let lit=1;
  if(race){
   const far=Math.abs(em.p.x),row=far<(top?4:7)?0:far<(top?9:10)?1:2; // emitters of a row, counted from the centre
