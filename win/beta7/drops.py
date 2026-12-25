@@ -50,4 +50,6 @@ change("$('speed').value=project.speed;SPEED=+project.speed;","$('speed').value=
 # Palettes of this genre: one strong colour and a cold white, so that the thin beams stay bright in front of the dark stage.
 # A new song starts with red and white, other suggestions bring the other pairs.
 change("colors:[['#7a12ff','#b8ff2e'],['#ff1f2d','#e8f0ff'],['#00e08a','#6a1cff'],['#1f4bff','#ff2a6a'],['#ff5a14','#3b1cff'],['#14d8ff','#ff1fa8']]","colors:[['#ff1f2d','#e8f0ff'],['#14c8ff','#eef8ff'],['#ff5a14','#fff0dc'],['#00e06a','#eafff2'],['#ff2aa0','#ffe8f6'],['#a04cff','#f0e6ff']]")
-change(" p.color=color;p.shape=shape;"," if(genre==='trap'&&!old)color=0;\n p.color=color;p.shape=shape;")
+change(" p.color=color;p.shape=shape;"," if(genre==='trap'){if(!old)color=0;p.trapColours=2}\n p.color=color;p.shape=shape;")
+# Plans stored before this palette hold a number of the old one. They start again with red and white, once.
+change(" if(!restore)changeSeed(A);"," if(!restore)changeSeed(A);\n else if(project.genre==='trap'&&project.trapColours!==2){\n  project.trapColours=2;project.color=(project.take|0)%stylesByGenre.trap.colors.length;if(project.takeBase)project.takeBase.color=0\n }")
