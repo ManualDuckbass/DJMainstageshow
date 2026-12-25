@@ -1,5 +1,5 @@
 MAINSTAGE 2.0 · BETA 2
-Windows 11 x64 | Ausgabe 2.0.0.11
+Windows 11 x64 | Ausgabe 2.0.0.12
 
 Erster Start
 Öffne „Mainstage Beta“ im Startmenü. Die App benötigt Microsoft Edge WebView2 Runtime. Falls sie fehlt, bietet der Startdialog die offizielle Downloadseite an. Python ist im Paket enthalten. Es ist kein separates Python-Setup erforderlich.
@@ -14,6 +14,10 @@ Regie vergleichen
 4. Über „Blindtest“ laufen zwei bis zu 30 Sekunden lange Ausschnitte in zufälliger Reihenfolge. Esc beendet den Vergleich. Die Bewertungen bleiben im Beta-Profil.
 5. „Show speichern“ im Showplan legt einen lokalen Stand an. Öffne dieselbe Musikdatei erneut, um den Entwurf aufzurufen. Prüfe vor einem längeren Export eine kurze Probe.
 6. „Show speichern“ oben neben „Show bearbeiten“ oder „Als Datei speichern“ im Showplan speichert die Show zusammen mit dem Track in einer Datei mit der Endung .mainstage. „Show laden“ unten auf der Startseite oder Hineinziehen lädt sie wieder, auch auf einem anderen PC. Taktraster, Abschnitte und eigene Änderungen sind enthalten, die KI-Analyse entfällt. Änderungen bleiben auf diesem PC, bis du die Show erneut als Datei speicherst.
+
+Stellen und Bereiche frei wählen
+In „Show bearbeiten“ und „Abschnitte“ wird die Zeitleiste unten breit. Ein Klick wählt genau diese Stelle, Ziehen wählt einen eigenen Bereich, beides ohne Einrasten. „Am Beat einrasten“ schaltet das bei Bedarf ein. Die gelben Griffe verschieben Anfang und Ende, die Pfeiltasten um 10 ms (mit Umschalt 100 ms). Unter „Anfang“ und „Ende“ gibst du Zeiten auf die Tausendstelsekunde ein, zum Beispiel 1:02,345. Mit dem Mausrad vergrößerst du die Leiste bis auf eine Sekunde.
+In „Show bearbeiten“ gelten Farben, Laser und alle anderen Einstellungen genau für den gewählten Bereich. Nach einem Klick reicht er von der Stelle bis zum Ende des Teils. „Eigene Bereiche“ listet alle auf, ✕ entfernt einen. In „Abschnitte“ macht ein Klick auf den Typ aus dem gezogenen Bereich zum Beispiel einen Drop. Weiße Grenzen lassen sich frei verschieben, „Hier teilen“ schneidet genau an der Abspielstelle. Kicks und Takte laufen dabei im Raster der Musik weiter.
 
 Verschiedene Shows zum selben Track
 „Neuer Vorschlag“ erzeugt eine weitere Fassung der ganzen Show. Bewegung, Farben, Lichtgruppen, Timing und Effekte werden neu gewählt und richten sich weiter nach der Musik. Mit dem Pfeil neben „Fassung“ geht es zurück. Eigene Änderungen bleiben in jeder Fassung erhalten.

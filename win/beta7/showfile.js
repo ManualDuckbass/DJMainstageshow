@@ -12,7 +12,7 @@ function sfCheck(d,genres,labels){
  if(!Array.isArray(d.times)||!d.times.length||!sfTimes(d.times.map(s=>s?.t0))||d.times.some(s=>!labels.includes(s.lab)))bad();
  const p=d.plan;if(!p||typeof p!=='object'||!genres.includes(p.genre)||!Number.isFinite(p.seed)||!p.edits||typeof p.edits!=='object'||![[p.color,6],[p.shape,4]].every(([x,n])=>Number.isInteger(x)&&x>=0&&x<n))bad();
  return {v:1,name:String(d.name||'Show').slice(0,200),type:/^audio\/[\w.+-]+$/.test(d.type)?d.type:'',bpm:d.bpm,beats:d.beats,shift:d.shift|0,dub:d.dub===true,
-  times:d.times.map(s=>({t0:s.t0,lab:s.lab})),plan:p,cues:Array.isArray(d.cues)?d.cues.filter(c=>c&&Number.isFinite(c.t)):[],verses:d.verses&&typeof d.verses==='object'?d.verses:null}
+  times:d.times.map(s=>({t0:s.t0,lab:s.lab,...(s.x?{x:1}:{})})),plan:p,cues:Array.isArray(d.cues)?d.cues.filter(c=>c&&Number.isFinite(c.t)):[],verses:d.verses&&typeof d.verses==='object'?d.verses:null}
 }
 function sfPack(show,track){
  const text=new TextEncoder().encode(JSON.stringify(show));
@@ -55,7 +55,7 @@ function saveShowFile(){
  if(isIdle||!curBlob){toast('Lade zuerst einen Track.');return}
  if(!stash(true))return;
  const b=readLocal(projectKey+':save',null);if(!b)return;
- const {id,date,...plan}=b.plan,show={v:1,name:curName,type:curBlob.type,bpm:A.bpm,beats:Array.from(rawGrid,t=>Math.round(t*1e5)/1e5),shift:b.shift,dub:!!A.dub,times:b.times.map(({t0,lab})=>({t0,lab})),plan,cues:b.cues,verses:readLocal(sfVerseKey(A.id,A.dur),null)};
+ const {id,date,...plan}=b.plan,show={v:1,name:curName,type:curBlob.type,bpm:A.bpm,beats:Array.from(rawGrid,t=>Math.round(t*1e5)/1e5),shift:b.shift,dub:!!A.dub,times:b.times.map(({t0,lab,x})=>({t0,lab,...(x?{x:1}:{})})),plan,cues:b.cues,verses:readLocal(sfVerseKey(A.id,A.dur),null)};
  const a=document.createElement('a'),url=URL.createObjectURL(sfPack(show,curBlob));
  a.href=url;a.download=(curName||'Show').replace(/[^\p{L}\p{N} ._()-]/gu,'').trim()+'.mainstage';document.body.appendChild(a);a.click();a.remove();
  setTimeout(()=>URL.revokeObjectURL(url),60000);toast('Show mit Track als Datei gespeichert.')
