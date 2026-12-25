@@ -268,7 +268,7 @@ setTimeout(()=>{if(!window.__ok){const d=document.getElementById("err");d.textCo
   <label class="sw"><span>Laser</span><input type="checkbox" id="fxLaser" checked></label><label class="sw"><span>Strobe</span><input type="checkbox" id="fxStrobe" checked></label><label class="sw"><span>Flammen und Funken</span><input type="checkbox" id="fxPyro" checked></label><label class="sw"><span>CO2</span><input type="checkbox" id="fxCo2" checked></label><label class="sw"><span>Konfetti</span><input type="checkbox" id="fxConf" checked></label><label class="sw"><span>Bodennebel</span><input type="checkbox" id="fxFog" checked></label>
   <h2>LED-Wand</h2>
   <div id="lyricControls">
-    <label class="f">Songtext<select id="lyricMode"><option value="sparse">Dezent</option><option value="more">Mehr Zeilen</option><option value="off">Aus</option></select></label>
+    <label class="f">Songtext<select id="lyricMode"><option value="more">Alle Zeilen</option><option value="sparse">Dezent</option><option value="off">Aus</option></select></label>
     <p id="lyricNote" role="status">Lade einen Track, um den Songtext anzuzeigen.</p>
     <div id="verseActions">
       <button id="lyricPreview" class="btn hidden">Stelle ansehen</button>
@@ -1755,7 +1755,7 @@ function matchVocalTrack(a){
 const lyricCanvas=document.createElement('canvas');
 lyricCanvas.width=2048;lyricCanvas.height=724;
 const lyricTexture=new THREE.CanvasTexture(lyricCanvas);lyricTexture.anisotropy=8;
-let lyricMode='sparse',lyricSource=[],lyricRows=[],lyricKey='',lyricCustom=null,lyricSpans=[],lyricLast='',lyricNow=null,lyricFocus=0;
+let lyricMode='more',lyricSource=[],lyricRows=[],lyricKey='',lyricCustom=null,lyricSpans=[],lyricLast='',lyricNow=null,lyricFocus=0;
 function drawVerse(words){
  if(words===lyricLast)return;
  const g=lyricCanvas.getContext('2d');lyricLast=words;
@@ -1818,13 +1818,14 @@ function setupLyrics(a,demo){
  lyricSource=delta===null?[]:vocalTrack.map(([s,e,x,k])=>[s+delta,e+delta,x,k]);
  lyricKey='mainstage-lyrics-1:'+(delta===null?editKey:'tokio-hollaback')+':'+Math.round(a.dur*10);
  const config=readLocal(lyricKey,{});
- lyricMode=['sparse','more','off'].includes(config?.mode)?config.mode:'sparse';
+ // Before v2 'sparse' was stored without being chosen, so only later choices count.
+ lyricMode=config?.mode==='off'||(config?.v===2&&config.mode==='sparse')?config.mode:'more';
  const r=config?.custom;
- lyricCustom=Array.isArray(r)&&r.length&&r.every(x=>Array.isArray(x)&&Number.isFinite(x[0])&&Number.isFinite(x[1])&&typeof x[2]==='string'&&x[2].length<=78)?r:null;
+ lyricCustom=Array.isArray(r)&&r.length&&r.every(x=>Array.isArray(x)&&Number.isFinite(x[0])&&Number.isFinite(x[1])&&typeof x[2]==='string'&&x[2].length<=162)?r:null;
  selectVerses()
 }
 function saveLyrics(){
- selectVerses();if(lyricKey)writeLocal(lyricKey,{mode:lyricMode,custom:lyricCustom})
+ selectVerses();if(lyricKey)writeLocal(lyricKey,{v:2,mode:lyricMode,custom:lyricCustom})
 }
 function splitVerse(raw){
  const s=raw.trim().replace(/[|\s]+/g,' ');
@@ -1847,10 +1848,8 @@ function parseVerseFile(text,duration){
  const rows=[],recent=new Map();let next=0;
  for(let i=0;i<arr.length;i++){
    const [t,words]=arr[i],end=Math.min(arr[i+1]?.[0]??duration,t+3.45,duration);
-   if(!words||words.length>76||end-t<.86)continue;
+   if(!words||words.length>160||end-t<.3)continue;
    const key=words.toLowerCase().replace(/[\s.,!?]+/g,'');
-   const last=rows.at(-1);
-   if(last&&last[2]===splitVerse(words)&&t-last[0]<10)continue;
    const pick=t>=next&&words.length<=48&&end-t>=1.15&&t-(recent.get(key)??-100)>35;
    if(pick){recent.set(key,t);next=t+6}
    rows.push([t,end,splitVerse(words),Number(pick)])
@@ -1866,7 +1865,7 @@ async function loadVerseFile(f){
   const rows=parseVerseFile(await f.text(),currentTrack.dur);
   if(currentTrack!==A)return;
   if(!rows.length){toast('Keine lesbaren Zeilen mit Zeitmarken gefunden.');return}
-  lyricCustom=rows;lyricMode='sparse';saveLyrics();toast('Songtext für diesen Track gespeichert.')
+  lyricCustom=rows;lyricMode='more';saveLyrics();toast('Songtext für diesen Track gespeichert.')
  }catch(err){toast(err.message||'Songtext konnte nicht geladen werden.')}
 }
 function wireLyrics(){
@@ -1877,7 +1876,7 @@ function wireLyrics(){
    const cue=lyricRows.find(r=>r[0]>songTime()+.1)||lyricRows[0];
    panel('bSet',false);goToMark(Math.max(0,cue[0]-.85),true)
  };
- $('lyricReset').onclick=()=>{lyricCustom=null;lyricMode='sparse';saveLyrics()};
+ $('lyricReset').onclick=()=>{lyricCustom=null;lyricMode='more';saveLyrics()};
  $('lyricMode').disabled=true;
  document.fonts?.ready.then(()=>{lyricLast=''})
 }
