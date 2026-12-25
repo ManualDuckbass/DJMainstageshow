@@ -1,7 +1,7 @@
 // node --test win/beta7/test/tempo.test.js
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('fs'),path=require('path'),vm=require('vm');
 const env=vm.createContext({console});
-vm.runInContext(fs.readFileSync(path.join(__dirname,'..','tempo.js'),'utf8')+';globalThis.T={tpParts,tpBeats,tpDown,tpPickup}',env);
+vm.runInContext('const buFirst=(a,t)=>{let i=0;while(i<a.length&&a[i]<t)i++;return i};'+fs.readFileSync(path.join(__dirname,'..','tempo.js'),'utf8')+';globalThis.T={tpParts,tpBeats,tpDown,tpPickup,tpPunch,tpPlace,tpSmooth}',env);
 const {T}=env,FPS=22050/256;
 // parts: [seconds, bpm, quiet]. Every beat one onset, weaker ones on the off-beat, a little noise.
 function track(parts){
@@ -30,4 +30,25 @@ test('a jump from 130 to 150 BPM gives both passages their own exact grid and ke
 test('a weak pick-up bar belongs to the build-up',()=>{
  const lab=['build','drop','drop','drop','drop'];T.tpPickup(lab,k=>[.2,.4,.8,.8,.8][k]);assert.deepEqual(lab,['build','build','drop','drop','drop']);
  const full=['build','drop','drop','drop','drop'];T.tpPickup(full,k=>[.2,.8,.8,.8,.8][k]);assert.equal(full[1],'drop')
+});
+
+test('punch: a kick moves the low end and the mids, an off-beat bass only the low end',()=>{
+ const n=2000,low=new Float32Array(n),mid=new Float32Array(n),hit=(e,i,v)=>{for(let k=0;k<12;k++)e[i+k]+=v*Math.exp(-k/5)};
+ for(let i=20;i<n-40;i+=40){hit(low,i,.6);hit(mid,i,1);hit(low,i+20,1)}
+ const p=T.tpPunch(low,mid),mean=d=>{let s=0,c=0;for(let i=20;i<n-40;i+=40){s+=p[i+d];c++}return s/c};
+ assert.ok(mean(0)>.4);assert.ok(mean(20)<.1*mean(0));
+ // The loudest onsets lie on the off-beat bass, the grid still goes to the kick
+ const on=new Float32Array(n);for(let i=20;i<n-40;i+=40){on[i]=.8;on[i+20]=2}
+ const f=T.tpPlace(on,p,FPS,{from:0,to:n/FPS,bpm:60*FPS/40}),x=(f.start*FPS-20)/40;assert.ok(Math.abs(x-Math.round(x))<.06,'Lage '+x)
+});
+test('a ramp from 120 to 145 BPM is followed hit by hit',()=>{
+ const beats=[],on=new Float32Array(Math.ceil(170*FPS)),put=t=>{const x=t*FPS,i=Math.floor(x);on[i]+=2*(1-x+i);on[i+1]+=2*(x-i)};
+ let t=.3;while(t<165){beats.push(t);put(t);const u=Math.min(1,Math.max(0,(t-60)/20));t+=60/(120+25*u)}
+ const r=T.tpBeats(on,FPS,170,120,()=>1);assert.ok(r);
+ for(const b of beats.slice(4,-8))assert.ok(r.beats.some(x=>Math.abs(x-b)<.045),'Beat bei '+b.toFixed(2)+' fehlt');
+ for(let i=1;i<r.beats.length;i++)assert.ok(r.beats[i]-r.beats[i-1]>.38,'doppelter Beat bei '+r.beats[i])
+});
+test('steps of 10 ms become a straight line, a real change of tempo stays',()=>{
+ const p=60/128,rough=Array.from({length:300},(_,i)=>Math.round(i*p*100)/100);T.tpSmooth(rough).forEach((t,i)=>assert.ok(Math.abs(t-i*p)<.002,i+': '+(t-i*p)));
+ const live=[];for(let t=0,q=.5;live.length<200;t+=q,q*=.998)live.push(t);T.tpSmooth(live).forEach((t,i)=>assert.ok(Math.abs(t-live[i])<=.0125))
 });

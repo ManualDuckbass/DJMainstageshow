@@ -4,6 +4,8 @@ vm.runInContext('let genre="trap",A=null;const clamp=(x,a=0,b=1)=>Math.min(b,Mat
  ['engine.js','buildup.js','tempo.js','entry.js'].map(f=>fs.readFileSync(path.join(dir,f),'utf8')).join('\n')+
  ';globalThis.E={entryConfig,entryRides,entryPick,entryRide,entrySwell,entryLevel,entryHold,entryGlow,entrySeed,entryColours,entryTint,entryPale,liHsl,liHueGap,buCalm,tpSteady,tpBeats,genre:g=>genre=g}',env);
 const {E}=env,p=60/140;
+// Loud hits with a little width, as the punch of kick and snare
+const punch=on=>Float32Array.from(on,(v,i)=>Math.max(v,on[i-1]||0,on[i+1]||0)>.5?1:0);
 // drops: beats on which they start
 const song=drops=>{const beats=Array.from({length:900},(_,i)=>i*p);return {beats,period:p,drops:drops.map(b=>({bar:b/4,bridge:{at:b*p,p,start:(b-24)*p,up:{dark:(b-2)*p},events:[{time:(b-2.5)*p,len:.1}]}}))}};
 
@@ -65,12 +67,12 @@ test('one weak hit is no breath',()=>{const a=build(0);const i=a.roll.t.length-3
 test('an exact grid replaces a tracker that slid off the beat, a fitting one stays',()=>{
  const fps=86,on=new Float32Array(fps*180);for(let t=.2;t<179;t+=60/128)on[Math.round(t*fps)]=1;
  const good=[];for(let t=.2;t<179;t+=60/128)good.push(t);
- assert.equal(E.tpSteady(on,fps,180,128,good),null);
- const slid=good.map((t,i)=>i>150&&i<300?t+.0015*Math.min(i-150,300-i):t),g=E.tpSteady(on,fps,180,128,slid);
+ assert.equal(E.tpSteady(on,punch(on),fps,180,128,good),null);
+ const slid=good.map((t,i)=>i>150&&i<300?t+.0015*Math.min(i-150,300-i):t),g=E.tpSteady(on,punch(on),fps,180,128,slid);
  assert.ok(g&&Math.abs(g.bpm-128)<.05);for(const t of g.beats.slice(1,-2)){const x=(t-.2)/(60/128);assert.ok(Math.abs(x-Math.round(x))<.06)}
  // a tempo that really changes is left alone
  const live=[],l=new Float32Array(on.length);for(let t=.2,q=60/122;t<179;t+=q,q*=.9996){live.push(t);l[Math.round(t*fps)]=1}
- assert.equal(E.tpSteady(l,fps,180,128,live),null)
+ assert.equal(E.tpSteady(l,punch(l),fps,180,128,live),null)
 });
 test('build-up and drop share a direction of colour, own colours stay',()=>{
  const near=(x,drop)=>{const v=E.liHsl(x);return E.entryPale(v)||drop.some(y=>Math.abs(E.liHueGap(E.liHsl(y)[0],v[0]))<=.101)};
@@ -83,9 +85,9 @@ test('build-up and drop share a direction of colour, own colours stay',()=>{
 });
 test('an edit that leaves out half a beat moves the grid, an off-beat passage does not',()=>{
  const fps=86,p=60/140,dur=170,line=(cut,off)=>{const on=new Float32Array(fps*dur+9),beats=[];for(let k=0,t=.3;t<dur-1;k++,t+=p){if(k===180)t+=cut*p;beats.push(t);if(off&&k>120&&k<180)on[Math.round((t+p/2)*fps)]=1;else on[Math.round(t*fps)]=1;on[Math.round((t+p/2)*fps)]+=.2}return {on,beats}};
- const a=line(.5),g=E.tpBeats(a.on,fps,dur,140,()=>1,()=>0,true);assert.ok(g);
+ const a=line(.5),g=E.tpBeats(a.on,fps,dur,140,()=>1,()=>0,punch(a.on));assert.ok(g);
  const near=t=>Math.min(...g.beats.map(x=>Math.abs(x-t)));assert.ok(a.beats.filter(t=>near(t)<.03).length>.97*a.beats.length);
- assert.equal(E.tpBeats(line(0).on,fps,dur,140,()=>1,()=>0,true),null);
- assert.equal(E.tpBeats(line(0,true).on,fps,dur,140,()=>1,()=>0,true),null);
+ assert.equal(E.tpBeats(line(0).on,fps,dur,140,()=>1,()=>0,punch(line(0).on)),null);
+ assert.equal(E.tpBeats(line(0,true).on,fps,dur,140,()=>1,()=>0,punch(line(0,true).on)),null);
  assert.equal(E.tpBeats(a.on,fps,dur,140,()=>1,()=>0),null)
 });

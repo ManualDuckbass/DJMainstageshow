@@ -11,7 +11,7 @@ const entryConfig={
  glow:.4,settle:7, // glow of the heads after the hit, beats until only the picture of the drop is left
  hue:.1,           // colours closer than this (share of the colour wheel) count as the same direction
  ride:16,blend:4,  // longest ride before the drop, beats to leave the shot before
- close:4,         // longest ride with a cut (a ride can set its own, `long`)
+ close:2,         // longest ride with a cut: only the breath, the build-up itself plays on the stage
  land:10,home:[8,20] // beats of the way out after the hit, beats in which the ride hands over to the drop camera
 };
 // 0..1 in the last moment before the drop, null everywhere else.
@@ -80,7 +80,7 @@ const entryRides={
  spiral: {group:'above',name:'Spirale von oben herab',start:[.62,23,15.5,2.6,44,0],hit:[-.3,15,6.4,3.4,48,0],land:[-.12,25.5,4.4,4.6,39,0]},
  top:    {group:'above',calm:true,cut:true,name:'senkrecht von oben auf die Bühne',start:[1.6,15.5,8.5,0,.5,-2,48,.3],pre:[.3,13.4,6.6,0,.5,-2,44,-.12],hit:[1.5,13,15,0,2.6,-3,46,0],land:[1.2,5.4,25.5,0,4.6,-3,39,0]},
  desk:   {group:'desk',calm:true,cut:true,name:'hinter dem DJ ins Publikum',start:[1.9,3,-5.4,-.6,2.4,6,48,0],pre:[.7,3.3,-4.6,-.2,2.1,6,44,0],hit:[1.2,2.6,10,0,3.4,-4,50,0],land:[2.6,5.2,25,0,4.6,-3,39,0]},
- hands:  {group:'desk',calm:true,cut:true,name:'an den Händen des DJs',start:[.54,2.23,-.51,.33,1.64,.04,39,0],pre:[-.1,2.26,-.56,-.2,1.64,.04,33,0],hit:[-3.4,1.4,11.5,0,4.4,-4,52,0],land:[-3.8,4.8,24.5,0,4.6,-3,40,0]},
+ hands:  {group:'desk',calm:true,cut:true,name:'neben dem DJ über das Pult',start:[1.1,2.75,-2.3,.1,2.15,4,44,0],pre:[.5,2.6,-1.9,-.1,2.35,4,40,0],hit:[-3.4,1.4,11.5,0,4.4,-4,52,0],land:[-3.8,4.8,24.5,0,4.6,-3,40,0]},
  above:  {group:'desk',cut:true,name:'über die Schulter der Bühne',start:[4.2,6.1,-9.5,0,1.6,3.5,46,0],pre:[2,5.2,-8,0,1.7,3.5,40,0],hit:[4.6,7.4,15.5,0,3.8,-4,46,0],land:[3.4,5.8,25.5,0,4.6,-3,39,0]},
  pull:   {group:'desk',name:'nah am DJ, mit dem Drop zurück',start:[.5,17,3.6,3.6,42,0],hit:[.3,8.2,2.5,2.3,42,0],land:[.16,25.5,5,4.6,39,0]}
 };
