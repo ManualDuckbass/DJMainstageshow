@@ -53,16 +53,19 @@ const buildConfig={
   restMin:2,restMax:16,   // stop of the rhythm right before the drop (beats)
   restDrop:.6,restRate:.5 // brightness and note rate after the stop, share of before
  },
+ // Short breath right before the drop (half a beat to four beats): kick and hits are gone, a riser or a voice may go on.
+ // each/mean = rhythm of every half beat and of the whole breath against the eight beats before
+ calm:{most:8,before:16,each:.72,mean:.56,bass:.1},
  // Pulse width: share of the interval with a ceiling per note value
  pulse:{duty:.35,ceiling:{1:.120,2:.070,4:.035,8:.020},frames:2.2},
  // Drop cue. `lead` is the user's light offset in ms, the kick itself confirms the cue.
  drop:{confirm:.6,lead:0,leadMax:150},
- // Genre presets. Strobe = share of the strobe lamps per note value.
+ // Genre presets. stop = beats before the drop where the pulses end when the music itself does not breathe. Strobe = share of the strobe lamps per note value.
  presets:{
-  house:{name:'Tech House',blackout:1,strobe:{1:0,2:0,4:.18,8:.5},hit:.85},
-  edm:{name:'EDM',blackout:1,strobe:{1:0,2:0,4:.4,8:.8},hit:.95},
-  techno:{name:'Techno',blackout:2,strobe:{1:0,2:.25,4:.65,8:1},hit:1},
-  trap:{name:'Trap/Dubstep',blackout:2,slow:.62,strobe:{1:0,2:0,4:.4,8:.7},hit:1}
+  house:{name:'Tech House',stop:1,strobe:{1:0,2:0,4:.18,8:.5},hit:.85},
+  edm:{name:'EDM',stop:1,strobe:{1:0,2:0,4:.4,8:.8},hit:.95},
+  techno:{name:'Techno',stop:1,strobe:{1:0,2:.25,4:.65,8:1},hit:1},
+  trap:{name:'Trap/Dubstep',stop:1,slow:.62,strobe:{1:0,2:0,4:.4,8:.7},hit:1}
  }
 };
 const buPreset=g=>buildConfig.presets[g]||buildConfig.presets.edm;
@@ -229,7 +232,7 @@ function buHeard(ts,beats,b){
 }
 /* One light pulse per roll hit. Heard hits are placed on the locked grid. Where the
    track does not speed up measurably, the standard grid carries the build-up.
-   from, to = beat indexes, dark = time of the blackout. */
+   from, to = beat indexes, dark = time where the pulses end. */
 function buSchedule(beats,ts,from,to,dark,cap=8){
  const q=buildConfig.roll,n=to-from,subs=[];
  for(let b=from;b<to;b++)subs.push(buHeard(ts,beats,b));
@@ -322,7 +325,28 @@ function buLit(x,t,frame=0){
  const hold=frame?(Math.max(1,Math.floor(x.len/frame+1e-6))+.02)*frame:x.len;
  return t>=x.time-1e-6&&t<x.time+hold
 }
-/* Build-up in front of drop d: length, blackout and pulses. at = confirmed kick of the drop. */
+/* A breath of the music right before the drop. Returns the time where it starts or null.
+   Half beats: strength of the hits plus bass (highs where the build-up has no bass). */
+function buCalm(a,to,hit){
+ const q=buildConfig.calm,e=a.env;if(!e||!a.roll||to<12)return null;
+ const n=q.most+q.before,row=[];
+ for(let i=0;i<n;i++){
+  const b=to-n/2+i/2,k=Math.floor(b);if(k<0)return null;
+  const p=a.beats[k+1]-a.beats[k],l=a.beats[k]+(b-k)*p,r=Math.min(l+p/2,hit-.04);let hits=0,low=0,high=0,c=0;
+  for(let j=buFirst(a.roll.t,l-.035);a.roll.t[j]<l+p/2-.035&&a.roll.t[j]<hit-.05;j++)hits+=a.roll.v[j];
+  for(let j=Math.max(0,Math.ceil(l*e.fps));j<r*e.fps;j++){low+=e.low[j]||0;high+=e.high[j]||0;c++}
+  row.push({t:l,hits,low:low/Math.max(1,c),high:high/Math.max(1,c)})
+ }
+ const usual=(k,l,r)=>row.slice(l,r).map(x=>x[k]).sort((x,y)=>x-y)[Math.floor(.7*(r-l))]; // upper third, so a build-up that only just got its kick counts
+ for(let c=n-q.most;c<n;c++){
+  const from=c-q.before,hits=usual('hits',from,c),bass=usual('low',from,c)>=q.bass?'low':'high',body=usual(bass,from,c);
+  if(hits<.25||body<.02)continue; // nothing was playing, so nothing can stop
+  const left=row.slice(c).map(x=>.5*x.hits/hits+.5*x[bass]/body);
+  if(left.every(x=>x<q.each)&&left.reduce((s,x)=>s+x,0)/left.length<q.mean)return row[c].t
+ }
+ return null
+}
+/* Build-up in front of drop d: length, end of the pulses and pulses. at = confirmed kick of the drop. */
 function buPlan(a,d,at,before,floor,g,style='flow'){
  if(!a.roll?.t.length)return null;
  const q=buildConfig.roll,to=4*d.bar;let bars=0;
@@ -335,12 +359,12 @@ function buPlan(a,d,at,before,floor,g,style='flow'){
  while(bars&&a.beats[to-4*bars]<floor-.01)bars--;
  if(bars<q.minBars||to-4*bars<0)return null;
  const predicted=a.beats[to],p=predicted-a.beats[to-1],set=buPreset(g),confirmed=Math.abs(at-predicted)<=buildConfig.drop.confirm*p;
- const hit=confirmed?at:predicted,beats=bars<4||p>set.slow?1:set.blackout; // slow: counted at 70 BPM one beat is already two
- // A silent gap on beats 3 and 4 starts the blackout early, at most two beats before the drop.
+ const hit=confirmed?at:predicted,calm=buCalm(a,to,hit);
+ // A silent gap on beats 3 and 4 ends the pulses early, at most two beats before the drop.
  const last=a.roll.t[buFirst(a.roll.t,hit-.09)-1]??0,quiet=hit-last;
- let dark=a.beats[to-beats];
+ let dark=calm??a.beats[to-set.stop];
  if(quiet>1.2*p&&quiet<2.4*p)dark=Math.min(dark,Math.max(a.beats[to-2],last+.25*p));
- const from=to-4*bars,plan={bars,from:a.beats[from],dark,at:hit,predicted,confirmed,set};
+ const from=to-4*bars,plan={bars,from:a.beats[from],dark,calm,at:hit,predicted,confirmed,set};
  if(style==='steps')return {...plan,...buSchedule(a.beats,a.roll.t,from,to,dark)};
  const stop=buRest(a,from,to),rest=stop>from+3?a.beats[stop]:null;
  return {...plan,rest,...buFlow(a.beats,a.roll.t,a.hats?.t,from,rest===null?to:stop,rest??dark)}
