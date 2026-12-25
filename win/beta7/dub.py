@@ -37,3 +37,11 @@ change('function setGenre(v){\n if(!stylesByGenre[v])return;','function setGenre
 # A refused rekordbox grid is reported as refused, also when the exact grid of this genre takes its place.
 change("res.box?.beats?'rekordbox-Raster aktiv","res.box?.beats&&!res.box.dub?'rekordbox-Raster aktiv")
 change("' ms ausgeglichen'+","' ms ausgeglichen'+(res.box.turned?' · Taktanfang nach der Snare korrigiert':'')+")
+
+# The other genres get an exact grid too when the tracker slid off the beat. Drafts with own changes keep the grid they were made on.
+change("  const diffs = []; for (let i = 1; i < beats.length; i++) diffs.push","""  if(!dub&&steady&&!jump&&!entry&&dur<=420){const g=tpSteady(on,fps,dur,rb,beats);if(g){beats=g.beats.filter(t=>t<dur);rb=g.bpm}}
+  const diffs = []; for (let i = 1; i < beats.length; i++) diffs.push""")
+change("async function analyze(ab, durHint, P, entry=null, dub=false) {","async function analyze(ab, durHint, P, entry=null, dub=false, steady=true) {")
+change("const result=await analyze(bytes,dur,progress,j.box,!!j.dub);","const result=await analyze(bytes,dur,progress,j.box,!!j.dub,!j.edited);")
+change("key='analysis.v4:flow:'+","key='analysis.'+(j.dub||j.edited?'v4':'v5')+':flow:'+")
+change("    const res=await rawAnalysis(bytes,dur,j);checkJob(j);","    j.edited=!j.dub&&dubDrafts(audioId).some(d=>!d.dub&&d.edits);\n    const res=await rawAnalysis(bytes,dur,j);checkJob(j);")

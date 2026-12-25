@@ -9,7 +9,8 @@ const tempoConfig={
  range:[.8,1.25],      // tempo of a passage against the main tempo
  other:1.6,            // how much better a different tempo must fit
  apart:.025,same:.012, // smallest real change, tolerance inside a passage
- least:4               // windows in a row that must agree
+ least:4,              // windows in a row that must agree
+ steady:{off:.12,share:.05,keep:.8} // exact grid: beats this far off it (share of a beat), share of such beats that shows a slip, share of the onsets it has to collect
 };
 // Steady passages: [{from,to,bpm}] in seconds, or null when the tempo does not change.
 function tpParts(on,fps,bpm){
@@ -85,6 +86,16 @@ function tpBeats(on,fps,dur,bpm,level,down1=tpDown){
   out.push(...own);bar=((own.length-down)%4+4)%4
  });
  return out.every((t,i)=>!i||t-out[i-1]>.15)?{beats:out,parts,first}:null
+}
+// One exact tempo for a track that keeps it. The tracker follows the loudest hits and slides off the beat in fills
+// and growls. Null when its beats already fit or when the track itself does not keep the tempo.
+function tpSteady(on,fps,dur,bpm,beats){
+ const q=tempoConfig.steady,f=tpFit(on,fps,{from:0,to:dur,bpm}),p=f.period,out=[];
+ const off=beats.filter(t=>{const x=(t-f.start)/p;return Math.abs(x-Math.round(x))>q.off});
+ if(off.length<q.share*beats.length)return null;
+ for(let t=f.start-Math.floor(f.start/p+.05)*p;t<dur+p;t+=p)out.push(t);
+ const near=t=>{const i=Math.round(t*fps);let m=0;for(let k=i-2;k<=i+2;k++)m=Math.max(m,on[k]||0);return m},mean=x=>x.reduce((s,t)=>s+near(t),0)/x.length;
+ return mean(out)<q.keep*mean(Array.from(beats))?null:{beats:out,bpm:f.bpm}
 }
 // A drop whose first bar is much weaker than the next ones starts one bar later.
 function tpPickup(lab,level){
