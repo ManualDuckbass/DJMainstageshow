@@ -183,6 +183,8 @@ exec(Path('showfile.py').read_text())
 exec(Path('dub.py').read_text())
 # --- free selection ---
 exec(Path('spots.py').read_text())
+# --- entrance of a drop ---
+exec(Path('entry.py').read_text())
 # --- export ---
 exec(Path('export.py').read_text())
 # beams are hottest where they leave the lens
