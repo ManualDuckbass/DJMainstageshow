@@ -38,8 +38,10 @@ const dropConfig={
   wobble:.35,hats:.6, // depth of the bass movement, share of eighths with a hat
   strobe:.45,      // strobes on the snare
   laser:[.8,.7],gap:.2, // free race of the lasers: steady light, share of it while the music is thin, dark beats before a snare
-  snap:.045,       // seconds in which the laser row jumps into its next formation
-  air:1,mist:.6,   // how much the whole room takes the colour of a look, and the fog on the floor
+  snap:.075,glow:.72, // seconds of one step of the laser row, light of the beams between two hits
+  answer:14,       // beats of sixteen that belong to the lasers, the rest is the answer of the other lights
+  wall:.35,        // LED wall while the lasers play
+  haze:.35,        // how much the fog on the floor takes the colour of the laser row
   ends:{run:1,dark:1.5,'':1.2}
  },
  // Bigger = more often. Missing entries count as 1.
@@ -100,86 +102,80 @@ const dpRaces={
 // Position in beats of the 140 grid. The last beat of every second bar runs twice as fast.
 const dpRaceBeat=(sys,f,b)=>{const q=sys.hits.slow?2*b:b,u=((q%8)+8)%8;return f.half?q+Math.max(0,u-7):.5*q};
 
-// ---------- looks ----------
-// Dubstep and Trap drops are cut like a video: every eighth of the 140 grid shows one complete picture, the next eighth
-// another one. All beams of the row belong to the picture, the whole room takes its colour, and between the laser
-// pictures the LED wall, a flood of colour, white blinders or complete darkness take over.
-// beam, white = lasers and how white they are, air = colour of the room, pale = white in it,
-// wall = LED, head = white hit of the moving heads, trim = light lines of the stage, fade = seconds of a hit.
-const dpLooks={
- L:{name:'Laser',beam:1,white:.14,air:.42,pale:.05,wall:.32,trim:.12},
- X:{name:'Laser auf Sechzehntel',beam:1,white:.14,air:.42,pale:.05,wall:.32,trim:.12,fast:true},
- S:{name:'Laser schwenken',beam:1,white:.14,air:.42,pale:.05,wall:.32,trim:.12,sweep:true},
- W:{name:'weiße Laser',beam:1,white:1,air:.55,pale:.05,wall:.32,trim:.2},
- F:{name:'Raum in Farbe',beam:0,white:0,air:.9,pale:0,wall:.8,trim:.8},
- V:{name:'nur LED-Wand',beam:0,white:0,air:.07,pale:0,wall:1.5,trim:.35},
- B:{name:'weißer Blinder',beam:0,white:0,air:1.1,pale:.85,wall:.35,trim:1,head:1,fade:.3},
- '.':{name:'dunkel',beam:0,white:0,air:0,pale:0,wall:0,trim:.03}
-};
-// Two bars each. Half-time: kick on place 0 and 8, snare on 4 and 12. Straight beat: claps on 2, 6, 10 and 14.
-// Light and dark change at most once per eighth, so the whole room never flashes more than three times a second.
+// ---------- laser row ----------
+// In every drop of Trap and Dubstep a row of ten thick beams behind the desk leads. The stage around it stays dark.
+// A drop has one system from its first to its last bar: one movement, one way of switching the beams, one cut.
+// What changes is only the size, in four parts. The next drop gets another system.
+const dpMod=(x,n)=>((x%n)+n)%n;
+// e: u = place in the row -1..1, s = side, w = +1/-1 for neighbours, g = pair of beams, i = place in it.
+const dpRow=Array.from({length:10},(_,n)=>({n,u:(n-4.5)/4.5,s:n<5?-1:1,w:n%2?1:-1,g:Math.floor(n/2),i:n%2?.5:-.5}));
+// The cut, two bars in eighths: L = lasers, W = snare or clap with all beams in white, dot = dark. peak = last part of the drop.
+// Half-time: kick on place 0 and 8, snare on 4 and 12. Straight beat: claps on 2, 6, 10 and 14.
+// Light and dark change at most once per eighth, so the whole row never flashes more than three times a second.
 const dpShows={
  half:{
-  salve:   {name:'Salve',cut:'LLXLW.VVLLXLB.VV'},
-  wechsel: {name:'Schlag und Dunkelheit',cut:'L.L.W.VVL.X.B.V.'},
-  schwenk: {name:'Schwenk',cut:'SSSSW.LLSSSSB.XX'},
-  antwort: {name:'Wand und Laser im Wechsel',cut:'VVLLWL..VVXXB.LL'},
-  flut:    {name:'Farbflut',cut:'F.LLWLXLF.LLB.V.'},
-  stakkato:{name:'Stakkato',cut:'L.L.W.L.L.L.B.XX'},
-  dauer:   {name:'Dauerfeuer',cut:'LLLLWXXXLLLLB.VV'}
+  puls:   {name:'Pulsieren',cut:'LLL.WLL.LLL.WLL.',peak:'L.L.WLL.L.L.WLL.'},
+  atem:   {name:'langer Atem',cut:'LLL.WLLLLLL.WLLL',peak:'LLL.W.LLLLL.W.LL'},
+  schnitt:{name:'kurze Schnitte',cut:'L.L.WLL.L.L.WLL.',peak:'L.L.W.L.L.L.W.L.'}
  },
  straight:{
-  salve:   {name:'Salve',cut:'LLWLXLWLLLWLXXB.'},
-  wechsel: {name:'Schlag und Dunkelheit',cut:'L.W.L.W.L.W.V.B.'},
-  antwort: {name:'Wand und Laser im Wechsel',cut:'VLWLVLW.VLWLXXB.'},
-  flut:    {name:'Farbflut',cut:'F.LLF.WLF.LLXXB.'},
-  stakkato:{name:'Stakkato',cut:'L.L.L.W.XXXXV.B.'}
+  puls:   {name:'Pulsieren',cut:'L.WLL.W.L.WLL.W.',peak:'L.W.L.W.L.W.L.W.'},
+  atem:   {name:'langer Atem',cut:'L.WLL.WLL.WLL.W.',peak:'L.WLL.W.L.WLL.W.'}
  }
 };
-const dpMod=(x,n)=>((x%n)+n)%n;
-// The laser row: twelve thick beams side by side on the floor along the front edge. Every formation is mirrored or parallel.
-// e: u = place in the row -1..1, s = side, w = +1/-1 for neighbours, g = group of three, i = place in it. Returns the lean from the vertical in rad.
-const dpRow=Array.from({length:12},(_,n)=>({n,u:(n-5.5)/5.5,s:n<6?-1:1,w:n%2?1:-1,g:Math.floor(n/3),i:n%3-1}));
-const dpForms={
- harp:   {name:'Harfe',steps:[.1,.62,.3,.9],lean:(e,v)=>e.u*v},
- lattice:{name:'Gitter',steps:[.55,.25,.4,-.32],lean:(e,v)=>e.w*v},
- tent:   {name:'Zelt',steps:[.35,.8,.55,1],lean:(e,v)=>-e.u*v},
- lines:  {name:'Parallelen',steps:[.42,-.42,.2,-.2],lean:(e,v)=>v},
- blocks: {name:'zwei Bündel über Kreuz',steps:[.45,.22,-.3,.6],lean:(e,v)=>-e.s*v},
- zigzag: {name:'Zickzack',steps:[.14,.3,-.14,-.3],lean:(e,v)=>e.w*v+e.u*.35},
- bundles:{name:'vier Bündel',steps:[.2,-.12,.32,.06],lean:(e,v)=>e.i*v+(e.g-1.5)*.16},
- cross:  {name:'doppeltes Gitter',steps:[.5,.3,.62,.2],pair:true,lean:(e,v)=>v}, // two beams per projector
- // One projector at the front of the ring instead of the row, nine beams down to the crowd.
- point:  {name:'Strahlen aus einem Punkt',top:true,steps:[1.2,.7,1,.45],lean:(e,v)=>e.k*v}
+// Switching the beams on sixteenths, always from the kick to the snare and back. i = beam 0..9, k = sixteenth 0..8 (8 = snare), n = sixteenths since the start.
+const dpPair=i=>Math.floor(Math.abs(i-4.5)); // 0 = centre
+const dpGates={
+ open:  {name:'gehen von innen nach außen an',lit:(i,k)=>dpPair(i)<=1+Math.floor(k/2)},
+ close: {name:'gehen von außen nach innen an',lit:(i,k)=>4-dpPair(i)<=1+Math.floor(k/2)},
+ zip:   {name:'wechseln wie ein Reißverschluss',lit:(i,k,n)=>dpMod(i+n,2)===0},
+ run:   {name:'laufen über die Reihe',lit:(i,k)=>i>=Math.floor(k/2)&&i<Math.floor(k/2)+6},
+ pairs: {name:'springen paarweise',lit:(i,k,n)=>dpMod(dpPair(i)+n,5)<3}
 };
-// Which picture plays at this moment. r = beats of the 140 grid since the start of the picture. Above 180 BPM the cut runs at half speed.
+// One movement per drop. It opens from the kick to the snare and closes again until the next kick, always in the same way.
+// v = how far it is open, q = turns since the start, a = width of this part of the drop. Returns the lean from the vertical in rad.
+const dpMoves={
+ harp:   {name:'Harfe öffnet und schließt',lean:(e,v)=>e.u*.85*v},
+ lattice:{name:'Gitter schert auf und zu',lean:(e,v)=>e.w*.52*v},
+ tent:   {name:'Zelt zieht sich zusammen',lean:(e,v)=>-e.u*.9*v},
+ lines:  {name:'Parallelen schwenken nach rechts und links',lean:(e,v,q,a)=>.6*a*Math.sin(Math.PI*q)},
+ blocks: {name:'zwei Bündel kreuzen sich',lean:(e,v)=>-e.s*.5*v},
+ bundles:{name:'fünf Paare gehen auf',lean:(e,v)=>e.i*.8*v+(e.g-2)*.13},
+ wave:   {name:'Welle von innen nach außen',lean:(e,v,q,a)=>e.s*(.12+.42*a*Math.sin(TAU*q-2.6*Math.abs(e.u)))}
+};
+// The build of a drop in four parts: the same movement gets wider, then swings through the middle.
+const dpBuild=[[.1,.7],[.05,.85],[-.05,1],[-.5,1.1]];
+// Place of the movement at a beat of the section.
+const dpSwingAt=(sys,r,stage)=>{const q=r/(sys.hits.straight?2:4),u=dpMod(q,1),p=u<.5?2*u:2-2*u,[lo,hi]=dpBuild[stage];return {v:lerp(lo,hi,p),q,a:hi}};
+// The row at this moment. r = beats of the 140 grid since the start of the drop. Above 180 BPM the cut runs at half speed.
+// It plays in every bar of a drop, whatever riff the heads have. Only "Strobe" switched off stops it.
+const dpPace=sys=>sys.hits.slow?2:A.period<.33?.5:1;
 function dpScene(x){
- const {sys,f}=x,r=(sys.hits.slow?2:A.period<.33?.5:1)*x.b,beat=A.period/(sys.hits.slow?2:A.period<.33?.5:1),q=2*r+1e-6,place=Math.floor(q),phrase=dpMod(Math.floor(place/16),4),cut=dpShows[sys.hits.straight?'straight':'half'][sys.show[phrase]].cut;
- let id=r<0?'.':sys.from===0&&place===0?'W':cut[dpMod(place,16)]; // the first hit of a drop is always white and full
- if(x.fill&&x.fill!=='music'&&x.part>=1)id='.'; // the picture is closed by hand, everything holds its breath
- else if(x.fill==='music'&&id!=='.'&&id!=='B')id='X'; // the drummer plays a fill, the row plays it too
- else if(f.quiet&&id!=='.')id='V'; // no sound, no laser
- const look=dpLooks[id],start=(q-place)*.5*beat,hit=look.fade?Math.exp(-start/look.fade*1.4):1;
- // Every measured hit is a new formation, X doubles the grid. Every second one is another shape.
- const k=look.fast?Math.floor(4*r+1e-6)+3*phrase:look.sweep?Math.floor(place/4):f.mv;
- return {id,...look,air:look.air*hit,head:(look.head||0)*hit,phrase,k,age:look.fast?dpMod(4*r+1e-6,1)*.25*beat:look.sweep?1:f.mvAge,sweep:look.sweep?dpSwing(r/2):1}
+ const {sys,f}=x,pace=dpPace(sys),r=pace*(x.b+4*sys.from),beat=A.period/pace,q=2*r+1e-6,place=Math.floor(q),bars=sys.s.b1-sys.s.b0;
+ const stage=Math.max(0,Math.min(3,Math.floor(4*(x.b/4+sys.from+1e-6)/bars))),show=dpShows[sys.hits.straight?'straight':'half'][sys.show],id=(stage>2?show.peak:show.cut)[dpMod(place,16)];
+ const on=x.b>=0&&id!=='.'&&!f.quiet&&!dpAnswer(sys,x.b)&&!(x.fill&&x.fill!=='music'&&x.part>=1);
+ // The path is always the same, the hits decide when the row goes on: a single kick is one large step, a fast roll many small ones.
+ // In the second half of the drop it also goes on with every sixteenth.
+ const step=stage>1?f.fine:f.move,at=age=>dpSwingAt(sys,r-age/beat,stage);
+ // Sixteenths from the kick (0) to the snare (8) and back. The last part of a drop plays the whole row.
+ const n=Math.floor(4*r+1e-6),turn=sys.hits.straight?2:4,u=dpMod(r+1e-6,turn)*16/turn,k=Math.floor(u<=8?u:16-u);
+ return {on,id,stage,k,n,white:id==='W'?1-ease(clamp(((q-place)*.5*beat-.06)/.2)):0,now:at(step.age),was:at(step.age+step.before),
+  go:ease(clamp(step.age/Math.min(dropConfig.half.snap,.7*step.gap))),pulse:lerp(dropConfig.half.glow,1,f.step)}
 }
-const dpShape=(sys,k)=>{const id=sys.forms[dpMod(Math.floor(k/2),sys.forms.length)],F=dpForms[id];return {id,F,v:F.steps[dpMod(k*sys.flip+sys.offset,F.steps.length)]}};
-// Colours: every two bars another one. First the palette of the song, then strong contrasts. A chosen palette is kept.
-const dpTints={blau:['#1238ff','#ffa21a'],gruen:['#00ff38','#f4fff0'],orange:['#ff8418','#9fc4ff'],lila:['#8a1cff','#ffd12e'],rot:['#ff1022','#ffe0c0'],cyan:['#00c8ff','#ff3cc8']};
+// The end of every four bars and the first hit of a drop belong to the other lights.
+const dpAnswer=(sys,b)=>dpMod(dpPace(sys)*(b+4*sys.from),16)>=dropConfig.half.answer-.02;
+const dpOpening=(sys,b)=>sys.from===0&&dpPace(sys)*b<.9;
+// One colour of the palette for each half of a drop. White is kept for the snare, so a pale colour is skipped.
 const dpPale=c=>Math.min(c.r,c.g,c.b)>.45*Math.max(c.r,c.g,c.b);
-function dpRowColour(x,a,b,own){
- const {sys}=x,q=sys.flip>0?a:b,other=q===a?b:a,main=dpPale(q)&&!dpPale(other)?other:q,tint=!own&&sys.tint[x.scene.phrase];
- return tint?{main:tint[0],wall:tint[1]}:{main,wall:main===a?b:a}
-}
+const dpRowColour=(x,a,b)=>{const q=(x.sys.side+(x.scene.stage>>1))%2?b:a,other=q===a?b:a;return dpPale(q)&&!dpPale(other)?other:q};
 const dpHarpOn=x=>!!x?.scene;
-// n = place in the row or 12 for the projector on the ring, j = beam of the emitter. Null = this beam is dark.
+// n = place in the row, j = beam of the projector. Null = this beam is dark.
 function dpHarpRay(x,n,j){
- const {sys,scene:s}=x,row=n<12;if(!s.beam)return null;
- const now=dpShape(sys,s.k),F=now.F;if(!!F.top===row||row&&j>(F.pair?1:0))return null;
- const e=row?dpRow[n]:{k:j/4-1},was=dpShape(sys,s.k-1),at=q=>F.lean(e,q.v)*s.sweep;
- const lean=was.id===now.id?lerp(at(was),at(now),ease(clamp(s.age/dropConfig.half.snap))):at(now); // another shape is simply there
- return {lean:j&&row?-lean:lean,down:!row,on:s.beam,white:s.white}
+ const s=x.scene;if(!s.on||j>1)return null;
+ // The snare lights everything and gives every beam its mirror image. In between the beams go on and off.
+ if(j?s.white<.05:s.id!=='W'&&s.stage<3&&!dpGates[x.sys.gate].lit(n,s.k,s.n))return null;
+ const move=dpMoves[x.sys.motion],at=q=>move.lean(dpRow[n],q.v,q.q,q.a),lean=lerp(at(s.was),at(s.now),s.go);
+ return {lean:j?-lean:lean,on:j?s.white:lerp(s.pulse,1,s.white),white:s.white}
 }
 
 /* ---------- riffs ---------- */
@@ -276,7 +272,9 @@ function dpHalfTime(a,s,force=false){
  // Moves of the laser row: every hit, and an eighth of the grid where nothing is hit.
  const moves=[...step];for(let b=4*s.b0;b<4*s.b1;b++){const t=a.beats[b],len=(a.beats[b+1]??t+p)-t;for(let k=0;k<grid;k++){const u=t+k*len/grid;if(!close(step,u,.4*len/grid))moves.push(u)}}
  moves.sort((x,y)=>x-y);
- return {half:true,slow,moves,big:big.map(x=>x[0]),bigSnare:big.map(x=>x[1]),step,hats,hatShare:on/(4*bars*grid),wobble:n>2*bars?depth/n:0}
+ const fine=[...moves];for(let i=1;i<moves.length;i++)if(moves[i]-moves[i-1]>.35*(slow?p/2:p))fine.push((moves[i]+moves[i-1])/2);
+ fine.sort((x,y)=>x-y);
+ return {half:true,slow,moves,fine,big:big.map(x=>x[0]),bigSnare:big.map(x=>x[1]),step,hats,hatShare:on/(4*bars*grid),wobble:n>2*bars?depth/n:0}
 }
 // The listening for this genre already knows which bars are in half-time.
 // Straight bars of a drop get the same looks, cut to claps on 2 and 4.
@@ -374,14 +372,12 @@ function dpPlan(a,plans,seed,genre,variations,feel=''){
     const own=liRandom(seed,'laser-race',c.i,again),last=pictures.at(-1)?.race?.[1],draw=not=>liPick(own,Object.keys(dpRaces).map(id=>[id,id===not?0:1]));
     const one=draw(last);pic.race=[one,draw(one)];
     if(half){
-     // Every drop of a song starts at another place of the shuffled lists, every picture moves on.
-     const mix=(list,name)=>{const g=liRandom(seed,name);return list.map(id=>[g(),id]).sort((x,y)=>x[0]-y[0]).map(x=>x[1])};
-     const k=pictures.filter(p=>p.show).length+again;
-     const S=mix(Object.keys(dpShows[m.straight?'straight':'half']),'looks'),T=mix(Object.keys(dpTints),'tints'),at=(L,q)=>L[q%L.length];
-     pic.show=[0,1,2,3].map(q=>at(S,2*k+q));
-     pic.forms=mix(Object.keys(dpForms),'forms'+k);
-     pic.tint=[first?null:dpTints[at(T,2*k)],dpTints[at(T,2*k+1)],dpTints[at(T,2*k)],dpTints[at(T,2*k+2)]];
-     const art=mix(['beams','strikes','bars','chevron','rays','shock','marquee'],'wall');pic.art=[at(art,2*k),at(art,2*k+1)];
+     // One movement, one way of switching and one cut for the whole drop. The next drop gets others, another song another order.
+     const song=Math.round(100*a.beats.at(-1)),mix=(list,name)=>{const g=liRandom(seed,name,song);return list.map(id=>[g(),id]).sort((x,y)=>x[0]-y[0]).map(x=>x[1])},at=(L,q)=>L[q%L.length];
+     const drops=[...new Set(pictures.filter(p=>p.show).map(p=>p.s))],nth=drops.includes(c.s)?drops.indexOf(c.s):drops.length;
+     pic.motion=at(mix(Object.keys(dpMoves),'motion'),nth+again);
+     pic.show=at(mix(Object.keys(dpShows[m.straight?'straight':'half']),'cuts'),nth+again);
+     pic.gate=at(mix(Object.keys(dpGates),'gate'),nth+again);pic.side=nth%2;pic.accent=nth%2?'ring':'back'
     }
    }
    if(home)used.fig[used.fig.length-1]=pic.fig;
@@ -393,7 +389,7 @@ function dpPlan(a,plans,seed,genre,variations,feel=''){
   const riff=dpAll[pic.riff];
   d.sysWhy=(pic.from===into?'Neues Bild: ':'Bild bleibt: ')+dpFigures[pic.fig].name+', '+riff.name+'.'+(ear.news[into]?' Gehört: '+ear.news[into]+'.':'')+
    (!drop?(st>was?' Eine Gruppe mehr.':' Laser bleiben für den Drop.'):riff.all||riff.solo?'':pic.show?'':first?' Erster Schlag mit vollem Rig.':st<2?' Laser gehen in Reserve.':was<2?' Die Laser kommen zurück.':st>was?' Volles Rig.':'')+
-   (pic.race&&pic.from===into?' Laser: '+(pic.show?pic.forms.slice(0,4).map(id=>dpForms[id].name).join(', ')+'. Ablauf: '+pic.show.slice(0,2).map(id=>dpShows[pic.hits.straight?'straight':'half'][id].name).join(', dann '):pic.race.map(id=>dpRaces[id].name).join(', dann '))+'.':'')+
+   (pic.race&&pic.from===into?' Laser: '+(pic.show?dpMoves[pic.motion].name+', die Strahlen '+dpGates[pic.gate].name+', im ganzen Drop. Schnitt: '+dpShows[pic.hits.straight?'straight':'half'][pic.show].name:pic.race.map(id=>dpRaces[id].name).join(', dann '))+'.':'')+
    (ear.fills.slice(into,into+c.end-c.i).some(x=>x>=0)?' Der Kick-Fill läuft über das Rig.':'')
  }
  return pictures
@@ -421,8 +417,8 @@ function dpHits(a,sys,flow,t,start){
 // The same moment in a half-time drop. Levels come from measured hits and from the envelope of the synths.
 function dpHalfHits(a,sys,flow,t,start){
  const m=sys.hits,p=m.slow?a.period/2:a.period,shape=(age,len)=>age<len?1-ease(clamp((age/len-.3)/.7)):0;
- const at=list=>{const i=lowerHit(list,t+1e-4)-1;return {i:Math.max(0,i),age:i<0?1e6:t-list[i],gap:(list[i+1]??1e6)-(list[i]??t)}};
- const big=at(m.big),step=at(m.step),hat=at(m.hats),mv=at(m.moves),snare=big.age<1e6&&m.bigSnare[big.i],hit=shape(big.age,Math.min(snare?.34:.26,.8*big.gap));
+ const at=list=>{const i=lowerHit(list,t+1e-4)-1;return {i:Math.max(0,i),age:i<0?1e6:t-list[i],gap:(list[i+1]??1e6)-(list[i]??t),before:i>0?list[i]-list[i-1]:0}};
+ const big=at(m.big),step=at(m.step),hat=at(m.hats),near=q=>q.age>9?{age:0,gap:9,before:0}:q,snare=big.age<1e6&&m.bigSnare[big.i],hit=shape(big.age,Math.min(snare?.34:.26,.8*big.gap));
  let wob=0,sound=0;
  if(a.env?.mid){
   const e=a.env,v=i=>((e.mid[i-1]||0)+(e.mid[i]||0)+(e.mid[i+1]||0))/3,c=Math.floor(t*e.fps),w=Math.round(p*e.fps);let lo=9,hi=0;
@@ -431,7 +427,7 @@ function dpHalfHits(a,sys,flow,t,start){
  }
  const n=Math.max(0,Math.floor(dpBeat(a,t)-start)),age=Math.min(big.age,step.age);
  const ahead=m.bigSnare[big.i+(big.age<1e6?1:0)]?m.big[big.i+(big.age<1e6?1:0)]-t:9;
- return {half:true,mv:mv.i,mvAge:mv.age,toSnare:ahead/p,kick:snare?0:hit,snare:snare?hit:0,step:shape(step.age,Math.min(.24,.95*step.gap)),sn:step.i,small:step.age<big.age-.03,hat:shape(hat.age,Math.min(.16,.95*hat.gap)),hn:hat.i,
+ return {half:true,move:near(at(m.moves)),fine:near(at(m.fine)),toSnare:ahead/p,kick:snare?0:hit,snare:snare?hit:0,step:shape(step.age,Math.min(.24,.95*step.gap)),sn:step.i,small:step.age<big.age-.03,hat:shape(hat.age,Math.min(.16,.95*hat.gap)),hn:hat.i,
   wob,sound,clap:0,off:0,v:1,n,bar:Math.floor(n/4),age,gap:0,seq:step.i,run:!!flow.run,quiet:age>2.4*p&&sound<.3}
 }
 // Step of the figure at a musical position. It changes shortly before the hit it belongs to.
@@ -501,6 +497,8 @@ function dpFrame(dir,t){
 // Half-time: the riff plays between the snares, fast kicks and fills run through the zones.
 function dpHalfLevel(h,x,riff,s){
  const {sys,f,stage}=x,z=dpZone(h);
+ // While the laser row plays, the heads stay dark. Only one group marks every second snare.
+ if(dpHarpOn(x)&&!dpAnswer(sys,x.b)&&!dpOpening(sys,x.b))return [h.type===sys.accent&&Math.floor(dpPace(sys)*(x.b+4*sys.from)/4+1e-6)%2?.55*f.snare:0,2];
  const spare=stage<2&&h.type===sys.rest||stage<1&&h.type==='outer';
  let [level,colour]=!riff.calm&&(f.run||x.fill==='music')?dpHalf.gun.lamps(h.type,z,f,s):riff.lamps(h.type,z,f,s);
  if(!riff.calm)level=Math.max(level,dropConfig.half.rest,.8*x.push*f.kick); // first bars: the kick has everybody
@@ -511,12 +509,6 @@ function dpHalfLevel(h,x,riff,s){
  return [level,colour===1&&sys.mono&&stage<2?0:colour]
 }
 function dpLevel(h,d,x){
- // The looks belong to lasers, room and wall. The heads stay dark and only open white with the blinders.
- if(dpHarpOn(x)){
-  const hit=x.sys.from===0&&x.b<1&&d.bridge?.hit||0; // they also carry the very first hit
-  if(d.c.edited.section===undefined)h.C=hit>x.scene.head?0:2;
-  return d.accent?.kind==='cut'?0:clamp(Math.max(h.type==='ring'||h.type==='outer'?x.scene.head:0,hit),0,1.18)
- }
  const {sys,f,stage}=x,riff=dpAll[sys.riff],s=h.o.x<0?-1:1,z=Math.min(3,Math.floor(Math.abs(h.x)*4)),e=d.c.edited;
  let level,colour;
  if(f.half)[level,colour]=dpHalfLevel(h,x,riff,s);
@@ -545,9 +537,9 @@ function dpLevel(h,d,x){
  if(f.quiet)level=Math.max(level,(h.type===sys.rest?.12:.3)+.08*Math.sin(TAU*(x.b/8+.3*Math.abs(h.x))));
  level*=x.ride*(1+.05*Math.sin(h.i*5.1+h.type.length)); // lamps age differently
  if(!FX.strobe)level=lerp(riff.solo?.25:.55,level,.15);
- else if(x.flash){level=Math.max(level,1.1*x.flash);if(x.flash>.35)colour=2}
+ else if(x.flash&&(!dpHarpOn(x)||dpAnswer(sys,x.b))){level=Math.max(level,1.1*x.flash);if(x.flash>.35)colour=2}
  if(d.accent?.kind==='cut')level=0;
- if(d.bridge?.hit)level=Math.max(level,1.18*d.bridge.hit);
+ if(d.bridge?.hit&&(!dpHarpOn(x)||dpOpening(sys,x.b)))level=Math.max(level,1.18*d.bridge.hit);
  if(e.section===undefined)h.C=colour===2?2:colour;
  return clamp(level,0,1.18)
 }

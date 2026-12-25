@@ -9,6 +9,7 @@ const dubConfig={
  loud:.72,         // bass of a drop bar against the loudest bars
  least:4,          // bars of a drop
  bright:.45,       // highs of a drop against the brightest one
+ hits:.4,          // kick or snare per beat, on average, that a clip without a build needs
  snare:1.25,first:1.1,kick:2.5, // half-time: snare against 2 and 4, against 1, kick on 1 against the other beats
  build:3,rise:1.2, // longest build in blocks of four bars, highs that belong to a build against the part before
  slow:.62          // longer beats mean that the track was counted at 70 BPM
@@ -66,7 +67,8 @@ function dubLabels(rows,bars){
  // The last bar of a phrase is often a fill without bass.
  for(const r of runs){const miss=(4-(r[1]-r[0])%4)%4;if(miss===1&&r[1]<bars)r[1]++}
  runs=runs.filter((r,i)=>r[1]-r[0]>=C.least).reduce((a,r)=>{if(a.length&&r[0]<=a.at(-1)[1])a.at(-1)[1]=Math.max(a.at(-1)[1],r[1]);else a.push(r);return a},[]);
- const best=Math.max(...runs.map(r=>dubMean(high,...r)));runs=runs.filter(r=>r[0]>0&&dubMean(high,...r)>=C.bright*best);
+ // A drop on the very first bar only counts when nothing else is one: then the file is a clip cut to the drop. It has to have hits, a calm song has none.
+ const best=Math.max(...runs.map(r=>dubMean(high,...r))),good=runs.filter(r=>dubMean(high,...r)>=C.bright*best);runs=good.filter(r=>r[0]>0);if(!runs.length)runs=good.filter(r=>dubMean(rows.slice(4*r[0],4*r[1]).map(x=>Math.max(x?.kick||0,x?.snare||0)))>C.hits);
  if(!runs.length)return null;
  const lab=new Array(bars).fill('outro');
  runs.forEach(([a,b],i)=>{
