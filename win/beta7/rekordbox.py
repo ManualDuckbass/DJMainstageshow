@@ -6,19 +6,17 @@ change('function bindBass(){','function bindBass(){\n bindRekordbox();')
 change("if (/\\.lrc$/i.test(f.name)){loadVerseFile(f);return}","if (/\\.lrc$/i.test(f.name)){loadVerseFile(f);return}\n  if (/\\.xml$/i.test(f.name)){rbLoad(f);return}")
 # The grid replaces our beat tracking before anything is measured per beat
 change('async function analyze(ab, durHint, P) {','async function analyze(ab, durHint, P, entry=null) {')
-# The raw low hits still contain bass notes and lag behind. Only the checked kicks measure the offset.
 change('  beats = buLockBeats(smoothBeats(beats),pickHits(lowR,fps,.13).t);','''  const lows=pickHits(lowR,fps,.13);
   beats = buLockBeats(smoothBeats(beats),lows.t);
   // One tempo per track is not enough for mashups. Long sets already follow their local tempo.
   const lm=pct(lowR,.99)||1e-9,fm=pct(fullR,.99)||1e-9,level=(l,r)=>{let s=0;const i=Math.max(0,Math.round(l*fps)),j=Math.min(N,Math.max(i+1,Math.round(r*fps)));for(let f=i;f<j;f++)s+=.6*lowR[f]/lm+.4*fullR[f]/fm;return s/Math.max(1,j-i)};
-  const jump=dur>420||entry?null:tpBeats(on,fps,dur,rb,level);
-  if(jump)beats=jump.beats.slice();
+  const punch=tpPunch(lowR,midR);
   let box=null;
-  if(entry){
-   const p=60/rb,own=Array.from(beats);while(own[0]-p>=-.001)own.unshift(own[0]-p);while(own.at(-1)<dur)own.push(own.at(-1)+p);
-   box=rbFit(entry,dur,checkKicks(realKicks(lows,chs,sr,own,p),lows,lowR,fps,own,p).t);
-   if(box.beats)beats=box.beats.slice()
-  }''')
+  if(entry)box=rbFit(entry,dur,{on,punch,fps,own:Array.from(beats),kicks:own=>{const p=60/rb;return realKicks(lows,chs,sr,own,p).t}});
+  if(box?.beats)beats=box.beats.slice();
+  // A refused grid must not cost anything: the track is then heard as if there was no XML.
+  const jump=dur>420||box?.beats?null:tpBeats(on,fps,dur,rb,level,tpDown,punch);
+  if(jump)beats=jump.beats.slice();''')
 change('  const pad = (4 - bo) % 4;','''  // The extra beats in front of the grid shift the first downbeat
   if(box?.beats)bo=(beats.findIndex(t=>Math.abs(t-box.beats[0])<1e-6)+box.first)%4;
   if(jump)bo=(beats.findIndex(t=>Math.abs(t-jump.beats[0])<1e-6)+jump.first)%4;
@@ -42,4 +40,4 @@ change("    $('prog').classList.add('hidden');\n    audio.currentTime = 0;",""" 
 change(" // Compare four-bar phrases, with bounded search"," for(const c of a.boxCues||[])mark('Cue'+(c.num>=0?' '+String.fromCharCode(65+c.num):'')+(c.name?' '+c.name:''),c.t,c.t+.1,'Aus rekordbox','hoch');\n // Compare four-bar phrases, with bounded search")
 # Mashups often put a pick-up bar with vocals or a fill in front of the drop. It still belongs to the build-up.
 change('  const {lab, p8} = labelBars({beats, nbar, lowB, midB, highB, fullB, hits, midEnv: M, fps, Pm});','''  const {lab, p8} = labelBars({beats, nbar, lowB, midB, highB, fullB, hits, midEnv: M, fps, Pm});
-  if(jump)tpPickup(lab,k=>level(beats[4*k],beats[4*k+4]??dur));''')
+  if(jump||box?.beats&&!entry?.show)tpPickup(lab,k=>level(beats[4*k],beats[4*k+4]??dur));''')
