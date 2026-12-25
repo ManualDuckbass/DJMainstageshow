@@ -181,6 +181,8 @@ exec(Path('pult.py').read_text())
 exec(Path('showfile.py').read_text())
 # --- listening for Trap and Dubstep ---
 exec(Path('dub.py').read_text())
+# --- free selection ---
+exec(Path('spots.py').read_text())
 # --- export ---
 exec(Path('export.py').read_text())
 # beams are hottest where they leave the lens

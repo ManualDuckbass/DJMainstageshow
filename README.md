@@ -4,7 +4,7 @@ Lokale Lichtshow für aufgenommene DJ-Sets unter Windows 11 x64. Enthalten sind 
 
 ## Installation
 
-Der Installer heißt Mainstage-Beta-Setup-2.0.0.11-x64.exe. Er benötigt Microsoft Edge WebView2. Zur Bedienung siehe [Kurzstart](win/beta7/Kurzstart.txt).
+Der Installer heißt Mainstage-Beta-Setup-2.0.0.12-x64.exe. Er benötigt Microsoft Edge WebView2. Zur Bedienung siehe [Kurzstart](win/beta7/Kurzstart.txt).
 
 Beim ersten Track mit aktivierter KI lädt die App rund 875 MB an Paketen und Modellgewichten. Die Analyse läuft lokal auf der CPU. Demucs trennt Spuren für All-In-One-Infer. Das Programm übernimmt passende Beatpositionen und Abschnittsgrenzen und kombiniert diese mit der internen Kick-Analyse. Bei Fehlern bleibt die klassische Analyse verfügbar. Cache und Protokoll liegen unter %LOCALAPPDATA%/Mainstage/AI2.
 
@@ -32,6 +32,7 @@ Die Planung lässt sich ohne Windows und ohne Browser prüfen (Node.js 20 oder n
 - tempo.js erkennt Tempowechsel innerhalb eines Tracks, zum Beispiel in Mashups. Jeder Teil mit festem Tempo bekommt ein eigenes Raster, die Takte laufen durch. Tracks mit nur einem Tempo und Sets über sieben Minuten bleiben unberührt. rekordbox.py bindet es ein.
 - rekordbox.js liest Beatgrid und Cues aus der XML-Sammlung von rekordbox, findet den Track, misst den Versatz an den Kicks und lehnt unpassende Raster ab. rekordbox.py bindet es ein.
 - dub.js hört Tracks im Genre Trap/Dubstep eigens ab: ein festes Raster aus Kick und Snare, Takt 1 über die Snare auf Schlag 3, Abschnitte in Blöcken von vier Takten und Halftime je Block in den Drops. Andere Genres nutzen es nicht. Ihre Analyse und ihr Bild bleiben unverändert, auch die Kästen der Laserreihe stehen nur bei Trap/Dubstep auf der Bühne. dub.py bindet es ein.
+- spots.js macht die Auswahl in der Zeitleiste frei. Eigene Bereiche (project.spots) liegen mit exakten Zeiten über den Teilen des Showplans, partAt liefert für jeden Moment den gültigen Teil. Von Hand gesetzte Abschnitte tragen x:1 und behalten ihre Zeit: Geplant wird weiter in ganzen Takten (nächster Takt), a.exact und a.cuts legen den Wechsel auf die gesetzte Stelle. Ohne eigene Abschnitte und Bereiche bleibt die Show unverändert. spots.py bindet es ein.
 - showfile.js packt Track, Taktraster, Abschnitte und Showplan in eine Datei (.mainstage) und liest sie geprüft wieder ein. Jede geöffnete Datei bekommt einen eigenen lokalen Stand. showfile.py bindet es ein.
 - pultscenes.js beschreibt die Szenen des Pult-Fensters: Schritte mit Länge und Überblendung in Schlägen, fertige Szenen, Folgeszenen, Speicherformat. Alles hängt nur von der Position in Schlägen ab und läuft deshalb live, im Ablauf und im Video gleich. pult.js enthält Wiedergabe, Mixer und Oberfläche, pult.css das Aussehen, pult.py bindet alles ein. pult.inc öffnet dafür das zweite Windows-Fenster.
 - export.py passt den Videoexport an: normales MP4, vorab getestete Encoder, sichtbare Fehler.
