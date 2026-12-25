@@ -117,10 +117,31 @@ const dpForms={
  // One point above the desk instead of the row: the two inner emitters of the truss, nine beams.
  point:  {name:'Strahlen aus einem Punkt',top:true,steps:[1,.45,.75,.25],lean:(e,v)=>e.k*v}
 };
+// Switching: which beams are lit. i = place of the beam of N, k = sixteenths, r = beats. Beams go on and off hard.
+// Most patterns keep the same number of beams lit and only change which ones. Those may be as fast as they like.
+// Patterns that darken the whole row (chop, build) stay below three flashes per second.
+const dpPair=(i,N)=>Math.floor(Math.abs(i-(N-1)/2)); // 0 = centre
+const dpMod=(x,n)=>((x%n)+n)%n;
+const dpGates={
+ zip:    {name:'Reißverschluss',lit:(i,N,k)=>dpMod(i+k,2)===0},
+ burst:  {name:'von innen nach außen',lit:(i,N,k)=>dpMod(dpPair(i,N)-k,5)<3},
+ close:  {name:'von außen nach innen',lit:(i,N,k)=>dpMod(dpPair(i,N)+k,5)<3},
+ run:    {name:'Lauf über die Reihe',lit:(i,N,k)=>dpMod(i-k,N)<5},
+ spark:  {name:'springende Paare',lit:(i,N,k)=>dpMod(dpPair(i,N)*2-k*3,5)<3},
+ sides:  {name:'links und rechts im Wechsel',lit:(i,N,k)=>(i<N/2)===(dpMod(k,4)<2)},
+ chop:   {name:'ganze Reihe an und aus',lit:(i,N,k,r)=>dpMod(r,1)<.5},
+ build:  {name:'Strahl für Strahl, dann dunkel',lit:(i,N,k,r)=>{const q=Math.floor(dpMod(r,2)*4+1e-6);return q<6&&dpPair(i,N)<=q}}
+};
+// Movement: hit = stand and jump with the hits, sweep = through the centre and back in one beat, open = opens anew on every eighth.
+const dpDrives={hit:(q,r)=>q,sweep:(q,r)=>q*dpSwing(r),open:(q,r)=>q*(.1+.9*ease(clamp(dpMod(2*r,1)*1.5)))};
+// Sixteenths since the start of the picture. The last beat of every second bar runs in thirty-seconds.
+const dpTick=r=>{const u=dpMod(r,8);return 32*Math.floor(r/8+1e-9)+(u<7?Math.floor(4*u+1e-6):28+Math.floor(8*(u-7)+1e-6))};
+const dpGate=(sys,r)=>dpGates[sys.gates[Math.floor(dpMod(r,16)/4+1e-6)%4]];
+
 // Which formation plays and where its beams are between two hits.
 function dpForm(sys,f,b,e){
  const r=sys.hits.slow?2*b:b,id=sys.harp[Math.floor(Math.max(0,r)/8+1e-6)%2],F=dpForms[id],n=F.steps.length,at=k=>F.lean(e,F.steps[((k*sys.flip+sys.offset)%n+n)%n]);
- return {id,top:!!F.top,lean:lerp(at(f.mv-1),at(f.mv),ease(clamp(f.mvAge/dropConfig.half.snap)))}
+ return {id,top:!!F.top,lean:dpDrives[sys.drives[Math.floor(Math.max(0,r)/8+1e-6)%2]](lerp(at(f.mv-1),at(f.mv),ease(clamp(f.mvAge/dropConfig.half.snap))),r)}
 }
 // Lasers and the other lights take turns: the first hit of a drop and the end of every four bars belong to everybody else.
 const dpAnswer=(sys,b)=>{const r=sys.hits.slow?2*b:b;return ((r%16)+16)%16>=dropConfig.half.answer-.02};
@@ -136,8 +157,10 @@ function dpHarpRay(x,n,j,side){
  if(dpAnswer(sys,x.b)||x.fill&&x.fill!=='music'&&x.part>=1||f.toSnare<C.gap)return null;
  const e=row?dpRow[n]:{k:side*(j+.5)/4.5-side*.5/4.5,s:side,u:0,w:1},q=dpForm(sys,f,x.b,e);
  if(q.top===row||!row&&(j>4||j===0&&side>0))return null;
- const thin=x.stage<2,near=row?Math.min(n,9-n):0;
- if(row&&(thin&&near%2||j>1||j===1&&!(f.snare>.05&&x.stage>1)))return null; // thin music: six beams. Snare: every beam gets its mirror image
+ const thin=x.stage<2,r=sys.hits.slow?2*x.b:x.b,i=row?n:4+side*j,N=row?10:9;
+ // The snare lights everything, between the snares the beams go on and off.
+ if(f.snare<.05&&!dpGate(sys,r).lit(i,N,dpTick(r),r))return null;
+ if(row&&(j>1||j===1&&!(f.snare>.05&&x.stage>1)))return null; // snare: every beam gets its mirror image
  const alive=Math.max(f.sound,1-ease(clamp(f.age/A.period-1))),on=Math.max(j===1&&row?0:alive*lerp(C.laser[0],1,f.step),f.snare);
  return on>.01?{lean:j===1&&row?-q.lean:q.lean,down:!row,on:on*(thin?C.laser[1]:1),white:f.snare}:null
 }
@@ -325,7 +348,12 @@ function dpPlan(a,plans,seed,genre,variations){
     const one=draw(last);pic.race=[one,draw(one)];
     if(half){
      const old=pictures.at(-1)?.harp?.[1],form=not=>liPick(own,Object.keys(dpForms).map(id=>[id,id===not?0:id==='harp'||id==='lattice'?1.5:id==='point'?(first?.2:.8):1])),h=form(old);
-     pic.harp=[h,form(h)];pic.accent=liPick(own,[['back',1.4],['ring',1]])
+     pic.harp=[h,form(h)];
+     // Every drop of a song starts at another place of the shuffled list, every picture moves on. Bars: one, two, one, three.
+     const mix=t=>{const g=liRandom(seed,'laser-switch',t);return Object.keys(t==='gate'?dpGates:dpDrives).map(id=>[g(),id]).sort((x,y)=>x[0]-y[0]).map(x=>x[1])},G=mix('gate'),M=mix('drive');
+     const sections=[...new Set(pictures.map(p=>p.s))],nth=sections.includes(c.s)?sections.indexOf(c.s):sections.length,k=3*nth+2*pictures.filter(p=>p.s===c.s).length+again,g=q=>G[(k+q)%G.length];
+     const lead=first?['chop','build'][nth%2]:g(0),rest=[0,1,2,3,4].map(g).filter(id=>id!==lead); // a drop opens with the whole row
+     pic.gates=[lead,rest[0],lead,rest[1]];pic.drives=[M[(nth+pictures.filter(p=>p.s===c.s).length+again)%3],M[(nth+pictures.filter(p=>p.s===c.s).length+again+1)%3]];pic.accent=liPick(own,[['back',1.4],['ring',1]])
     }
    }
    if(home)used.fig[used.fig.length-1]=pic.fig;
@@ -337,7 +365,7 @@ function dpPlan(a,plans,seed,genre,variations){
   const riff=dpAll[pic.riff];
   d.sysWhy=(pic.from===into?'Neues Bild: ':'Bild bleibt: ')+dpFigures[pic.fig].name+', '+riff.name+'.'+(ear.news[into]?' Gehört: '+ear.news[into]+'.':'')+
    (!drop?(st>was?' Eine Gruppe mehr.':' Laser bleiben für den Drop.'):riff.all||riff.solo?'':first?' Erster Schlag mit vollem Rig.':st<2?(pic.race&&half?' Nur wenige Laser laufen weiter.':' Laser gehen in Reserve.'):was<2?' Die Laser kommen zurück.':st>was?' Volles Rig.':'')+
-   (pic.race&&pic.from===into?' Laser: '+(pic.harp||pic.race).map(id=>(dpForms[id]||dpRaces[id]).name).join(', dann ')+'.':'')+
+   (pic.race&&pic.from===into?' Laser: '+(pic.harp||pic.race).map(id=>(dpForms[id]||dpRaces[id]).name).join(', dann ')+(pic.gates?'. An und aus: '+[...new Set(pic.gates)].map(id=>dpGates[id].name).join(', '):'')+'.':'')+
    (ear.fills.slice(into,into+c.end-c.i).some(x=>x>=0)?' Der Kick-Fill läuft über das Rig.':'')
  }
  return pictures
