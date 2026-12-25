@@ -3,7 +3,7 @@ const dir=path.join(__dirname,'..');
 const env=vm.createContext({console,lowerHit:(a,t)=>{let l=0,r=a.length;while(l<r){const m=l+r>>1;if(a[m]<t)l=m+1;else r=m}return l}});
 vm.runInContext('let A=null;const project={},FX={strobe:true,laser:true};const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),lerp=(a,b,t)=>a+(b-a)*t,ease=x=>x*x*(3-2*x),TAU=Math.PI*2;'+
  ['engine.js','drops.js'].map(f=>fs.readFileSync(path.join(dir,f),'utf8')).join('\n')+
- ';globalThis.D={dpPlan,dpFigures,dpRiffs,dpLasers,dpPoses,dpStep,dpHits,dpInstruments,dropConfig,dpLaserRay,dpListen,dpPose,dpWay,dpHalf,dpHalfTime,dpHalfRuns,dpZone,dpRaces,dpForms,dpHarpRay,dpLooks,dpShows,dpRowColour,play:(a,dir,h,t)=>{A=a;const x=dpFrame(dir,t);return x&&[x,h.map(q=>dpLevel(q,dir,x))]}}',env);
+ ';globalThis.D={dpPlan,dpFigures,dpRiffs,dpLasers,dpPoses,dpStep,dpHits,dpInstruments,dropConfig,dpLaserRay,dpListen,dpPose,dpWay,dpHalf,dpHalfTime,dpHalfRuns,dpZone,dpRaces,dpMoves,dpBuild,dpHarpRay,dpLooks,dpShows,dpRowColour,play:(a,dir,h,t)=>{A=a;const x=dpFrame(dir,t);return x&&[x,h.map(q=>dpLevel(q,dir,x))]}}',env);
 const {D}=env;
 // drops: list of lengths in bars. claps / offs switch the instruments on.
 function song(drops,{period=60/130,claps=true,offs=true,lab='drop',hi=()=>.3,extra=[]}={}){
@@ -166,7 +166,7 @@ test('the heads stay dark while the looks play and open only with the blinders',
    const [x,l]=D.play(a,{c,flow:flowAt(a,t)},rig,t),top=Math.max(...l);assert.ok(x.scene);
    if(x.scene.id!=='B')assert.equal(top,0,x.scene.id);else if(top>.8)hits++
   }}
- assert.ok(hits>100,hits)
+ assert.ok(hits>30,hits)
 });
 test('never more than three flashes of the rig in one second, however fast the music is',()=>{
  for(const o of [{},{roll:16},{bpm:150,kicks:[[0,.5,1,1.5,2.5,3,3.5]],roll:32},{bpm:175,kicks:[[0,.25,.5,.75,1,1.25,1.5,1.75,2.25,2.5,2.75,3,3.25,3.5,3.75]],roll:16}])for(let seed=1;seed<=10;seed++){
@@ -179,39 +179,49 @@ test('never more than three flashes of the rig in one second, however fast the m
   for(const [t,riff] of flashes){const n=flashes.filter(q=>q[0]>=t&&q[0]<t+.98).length;assert.ok(n<=3,JSON.stringify(o)+' '+seed+' '+riff+' '+n+' ab '+t.toFixed(2))}
  }
 });
-// The laser row (twelve projectors, two beams each) and the projector on the ring
-const row=(a,c,t)=>{const x=D.play(a,{c,flow:flowAt(a,t)},rig.slice(0,1),t)[0],o=[];for(let n=0;n<12;n++)for(const j of [0,1])o.push(D.dpHarpRay(x,n,j));for(let j=0;j<9;j++)o.push(D.dpHarpRay(x,12,j));return [x,o]};
-test('every laser picture uses the whole row, is mirrored or parallel and changes with the hits',()=>{
- for(const grid of [140,70])for(let seed=1;seed<=12;seed++){
-  const [a,p]=halfSong(16,{grid,roll:16});D.dpPlan(a,p,seed,'trap');let moves=0,last=null,time=0;
-  for(const {c} of p){const sys=c.direction.sys;assert.equal(sys.show.length,4);assert.equal(new Set(sys.forms).size,Object.keys(D.dpForms).length);
-   for(let t=a.beats[4*c.i];t<a.beats[4*c.end];t+=1/60){
-    const [x,l]=row(a,c,t),on=l.filter(Boolean),s=x.scene;
-    if(!s.beam){assert.equal(on.length,0);continue}time+=1/60;
-    assert.ok([12,24,9].includes(on.length),s.id+' '+on.length);assert.ok(on.every(q=>Number.isFinite(q.lean)&&Math.abs(q.lean)<1.3&&q.on===1));
-    const f=on.length===9?on:l.slice(0,24).filter((q,i)=>i%2===0),n=f.length-1;
-    assert.ok(f.every((q,i)=>Math.abs(q.lean+f[n-i].lean)<1e-6)||f.every(q=>Math.abs(q.lean-f[0].lean)<1e-6),sys.forms+'');
-    const now=on.map(q=>q.lean.toFixed(3)).join();if(last!==null&&now!==last)moves++;last=now
-   }}
-  assert.ok(moves/time>5,seed+' '+moves/time)
+// The laser row: twelve projectors, two beams each
+const row=(a,c,t)=>{const x=D.play(a,{c,flow:flowAt(a,t)},rig.slice(0,1),t)[0],o=[];for(let n=0;n<12;n++)for(const j of [0,1])o.push(D.dpHarpRay(x,n,j));return [x,o]};
+test('a drop has one laser movement that repeats every bar, uses the whole row and gets wider',()=>{
+ const used=new Set();
+ for(const grid of [140,70])for(let seed=1;seed<=20;seed++){
+  const [a,p]=halfSong(16,{grid});D.dpPlan(a,p,seed,'trap');const all=p.map(q=>q.c.direction.sys);
+  for(const k of ['motion','show','side'])assert.equal(new Set(all.map(x=>x[k])).size,1,k);used.add(all[0].motion);
+  const wide=[0,0,0,0],P=a.period/(grid===70?2:1),t0=a.beats[4*p[0].c.i];
+  for(const {c} of p)for(let t=a.beats[4*c.i]+.005;t<a.beats[4*c.end];t+=1/60){
+   const [x,l]=row(a,c,t),on=l.filter(Boolean);if(!x.scene.beam){assert.equal(on.length,0);continue}
+   assert.ok([12,24].includes(on.length)&&on.every(q=>Number.isFinite(q.lean)&&Math.abs(q.lean)<1.1&&q.on>.6&&q.on<=1));
+   const f=l.filter((q,i)=>i%2===0);assert.ok(f.every((q,i)=>Math.abs(q.lean+f[11-i].lean)<1e-6)||f.every(q=>Math.abs(q.lean-f[0].lean)<1e-6),x.sys.motion);
+   wide[x.scene.stage]=Math.max(wide[x.scene.stage],Math.abs(f[0].lean));
+   // On kick and snare the row stands at the same place as two bars before, unless the next part of the drop has begun
+   const at=((t-t0)/P)%2;if(at<.25||at>.45)continue;
+   const back=t-8*P,c0=p.find(q=>back>=a.beats[4*q.c.i]&&back<a.beats[4*q.c.end])?.c;
+   if(c0&&back>t0+.1){const [y,m]=row(a,c0,back);if(y.scene.stage===x.scene.stage&&m[0]&&back>t0+1)assert.ok(Math.abs(m[0].lean-l[0].lean)<.03,x.sys.motion+' '+t)}
+  }
+  assert.ok(wide[3]>wide[0],wide+'')
  }
+ assert.ok(used.size>=6)
+});
+test('the row moves with the hits: one step for a slow beat, many small ones in a fast roll, never a jump',()=>{
+ const run=roll=>{const [a,p]=halfSong(16,{roll});D.dpPlan(a,p,3,'trap');let steps=0,top=0,last=null,go=1;
+  for(const {c} of p.slice(0,2))for(let t=a.beats[4*c.i]+.005;t<a.beats[4*c.end];t+=1/120){const x=row(a,c,t)[0],v=x.scene;if(v.go<go)steps++;go=v.go;const l=D.dpHarpRay({...x,scene:{...v,beam:1,pair:false}},0,0).lean;if(last!==null)top=Math.max(top,Math.abs(l-last));last=l}
+  return [steps,top]};
+ const slow=run(0),fast=run(32);assert.ok(fast[0]>1.6*slow[0],slow+' / '+fast);assert.ok(slow[1]<.12&&fast[1]<.12,slow+' / '+fast)
 });
 test('light and dark change at most three times a second at every tempo, straight or half-time',()=>{
  for(const [kind,list] of Object.entries(D.dpShows))for(const [id,q] of Object.entries(list)){
-  assert.equal(q.cut.length,16,id);assert.ok([...q.cut].every(k=>D.dpLooks[k]),id);assert.ok((q.cut.match(/B/g)||[]).length<=2,id);
-  for(const k of kind==='half'?[4,12]:[14])assert.ok('WB'.includes(q.cut[k]),id+' hits the '+k+'th eighth')
+  for(const cut of [q.cut,q.peak]){assert.equal(cut.length,16,id);assert.ok([...cut].every(k=>D.dpLooks[k]),id);assert.ok((cut.match(/B/g)||[]).length<=1,id);
+   for(const k of kind==='half'?[4,12]:[2,6,14])assert.ok('WB'.includes(cut[k]),id+' hits the '+k+'th eighth')}
  }
  for(const bpm of [70,100,128,140,150,175,190,220])for(let seed=1;seed<=6;seed++){
   const [a,p]=bpm<128?halfSong(16,{grid:70,bpm:bpm*2}):halfSong(16,{bpm});D.dpPlan(a,p,seed,'trap');const on=[];let dark=true;
   for(const {c} of p)for(let t=a.beats[4*c.i];t<a.beats[4*c.end];t+=1/120){const x=D.play(a,{c,flow:flowAt(a,t)},rig.slice(0,1),t)[0],now=x.scene.air<.15;if(dark&&!now)on.push(t);dark=now}
-  assert.ok(on.length>8);for(const t of on)assert.ok(on.filter(q=>q>=t&&q<t+.98).length<=3,bpm+' '+seed+' '+t)
+  assert.ok(on.length>3,on.length);for(const t of on)assert.ok(on.filter(q=>q>=t&&q<t+.98).length<=3,bpm+' '+seed+' '+t)
  }
 });
-test('every drop of the genre gets the looks, other genres never do, and neighbouring pictures differ',()=>{
+test('every drop of the genre gets the looks, the next drop moves differently, other genres never do',()=>{
  for(let seed=1;seed<=30;seed++){
-  for(const [a,p] of [halfSong(16),song([16,16])]){const pics=D.dpPlan(a,p,seed,'trap');assert.ok(pics.every(x=>x.show&&x.hits.half));
-   for(let i=1;i<pics.length;i++){assert.notEqual(pics[i].show[0],pics[i-1].show[1]);assert.notDeepEqual([...pics[i].show],[...pics[i-1].show])}
-   assert.ok(new Set(pics.flatMap(x=>x.show.slice(0,2))).size>=4)}
+  const [a,p]=song([16,16,16]);for(const pics of [D.dpPlan(a,p,seed,'trap'),D.dpPlan(...halfSong(16).slice(0,2),seed,'trap')])assert.ok(pics.every(x=>x.motion in D.dpMoves&&x.hits.half));
+  const first=p.map(q=>q.c.direction.sys).filter(x=>x.from===0);for(const k of ['motion','show'])assert.equal(new Set(first.map(x=>x[k])).size,3,k);
   for(const genre of ['house','edm','techno'])for(const x of plan([16],seed,genre)[0])assert.equal(x.show,undefined)
  }
 });

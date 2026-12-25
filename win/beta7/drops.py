@@ -23,10 +23,10 @@ change('bindLead();bindBuild();','bindLead();bindBuild();bindDrops();')
 change('if (S.dropT < .1) st = .9;',"if(dir?.sys){const q=dpAll[dir.sys.sys.riff];if(q.calm)st=0;if(dir.sys.fill==='dark'&&dir.sys.part>=1)st=0}if (S.dropT < .1) st = .9;")
 # Half-time drops: strobes only on the snare, together with the whole rig
 change("  if(liveProgram&&liveProgram.strobe!=='auto')st=","  if(dir?.sys?.f.half&&dir.sys.stage>1&&!dpHarpOn(dir.sys)&&!dir.bridge?.pre&&FX.strobe)st=live*GAIN*dropConfig.half.strobe*dir.sys.f.snare;\n  if(dpHarpOn(dir?.sys))st=live*GAIN*.8*dir.sys.scene.head;\n  if(liveProgram&&liveProgram.strobe!=='auto')st=")
-# The laser row for half-time drops: twelve small projectors on the floor along the front edge, one thick beam each
-change("for (const e of EMIT) { box(.42, .2, .5, blackMetal,","for (let n = 0; n < 12; n++) EMIT.push({p: V((n - 5.5) * 1.8, .42, 9.6), yaw: 0, top: false, row: n});\nEMIT.push({p: V(0, RING_Y - .5, RING_R + .3), yaw: 0, top: true, row: 12}); // hangs at the front of the ring\nconst rowParts = [], rowSolid = []; let rowOn = null;\nfor (const e of EMIT) { if (e.row !== undefined) continue; box(.42, .2, .5, blackMetal,")
+# The laser row for half-time drops: twelve small projectors on the floor behind the desk, one thick beam each. The ends stand a little further in front.
+change("for (const e of EMIT) { box(.42, .2, .5, blackMetal,","for (let n = 0; n < 12; n++) { const x = (n - 5.5) * 2.15; EMIT.push({p: V(x, .42, -10.4 + 4.6 * (x / 11.8) ** 2), yaw: 0, top: false, row: n}); }\nconst rowParts = [], rowSolid = []; let rowOn = null;\nfor (const e of EMIT) { if (e.row !== undefined) continue; box(.42, .2, .5, blackMetal,")
 # Their boxes belong to Trap/Dubstep. In every other genre the stage has none, and no light is stopped by them.
-change("const LPB = 9, LN = EMIT.length * LPB;","for (const e of EMIT) if (e.row !== undefined) rowParts.push(box(.42, .2, .5, blackMetal, e.p.x, e.p.y, e.p.z - .27, e.yaw), e.top ? box(.08, .4, .08, blackMetal, e.p.x, e.p.y + .28, e.p.z - .27) : box(.5, e.p.y - .1, .5, caseMat, e.p.x, (e.p.y - .1) / 2, e.p.z - .27, e.yaw));\nconst LPB = 9, LN = EMIT.length * LPB;")
+change("const LPB = 9, LN = EMIT.length * LPB;","for (const e of EMIT) if (e.row !== undefined) rowParts.push(box(.42, .2, .5, blackMetal, e.p.x, e.p.y, e.p.z - .27, e.yaw), box(.5, e.p.y - .1, .5, caseMat, e.p.x, (e.p.y - .1) / 2, e.p.z - .27, e.yaw));\nconst LPB = 9, LN = EMIT.length * LPB;")
 change("for (const p of EMIT) sBall(p.p.x, p.p.y, p.p.z - .3, .26);","for (const p of EMIT) { sBall(p.p.x, p.p.y, p.p.z - .3, .26); if (p.row !== undefined) rowSolid.push(SOLID.at(-1)); }\nfunction rowStage(on) { if (rowOn === on) return; rowOn = on; for (const m of rowParts) m.visible = on; for (const q of rowSolid) q.off = !on; }")
 change("    if (big && !q.big) continue;","    if (q.off || big && !q.big) continue;")
 change("  showT += dt; frameTime=","  rowStage(genre==='trap');showT += dt; frameTime=")
@@ -38,9 +38,9 @@ change("""      if(manual){
       let mark=null;
       if(row){
         mark=harp?dpHarpRay(x,em.row,j):null;on=mark?mark.on:0;tg=null;
-        if(mark){const w=Math.sin(mark.lean),y=Math.cos(mark.lean);yaw=Math.atan2(w,.1);el=Math.atan2(mark.down?-y:y,Math.hypot(w,.1))}
+        if(mark){const w=Math.sin(mark.lean),y=Math.cos(mark.lean);yaw=Math.atan2(w,.1);el=Math.atan2(y,Math.hypot(w,.1))}
       }
-      aWide.array[n]=mark?1.5:0;
+      aWide.array[n]=mark?2:0;
       if(manual){
         yaw=em.yaw+(yaw-em.yaw)*sc.spread*.01;""")
 change('const c = manual?(sc.laserColor','const c = mark?rowColour.set(dpRowColour(x,S.A,S.B,ownPalette()).main).lerp(white,mark.white).multiplyScalar(2.2):manual?(sc.laserColor')
@@ -52,7 +52,7 @@ change('fg.uAir.value.r += S.fire * .10',"fg.uCut.value=dpHarpOn(dir?.sys)?1:0;i
 change(' ringU.uH.value = S.hat;',' ringU.uLv.value *= dpTrim(dir?.sys); ringU.uH.value = S.hat;')
 change(' const k=toneLevel*live*GAIN;',' const k=toneLevel*live*GAIN*dpTrim(dir?.sys);')
 change('DRESS.uLv.value=role*live*GAIN*','DRESS.uLv.value=role*dpTrim(dir?.sys)*live*GAIN*')
-change('  const mode = LED[look.led]; if',"  const cutArt=dpHarpOn(dir?.sys)&&!dir.c.edited.led?dir.sys:null,wallArt=cutArt&&cutArt.sys.art[cutArt.scene.phrase%2],mode = LED[cutArt?wallArt:look.led]; if")
+change('  const mode = LED[look.led]; if',"  const cutArt=dpHarpOn(dir?.sys)&&!dir.c.edited.led?dir.sys:null,wallArt=cutArt&&cutArt.sys.art[cutArt.scene.stage>>1],mode = LED[cutArt?wallArt:look.led]; if")
 change('ledU.uB.value.copy(S.B);',"ledU.uB.value.copy(S.B);\n  if(cutArt){ledU.uFade.value=1;const q=dpRowColour(cutArt,S.A,S.B,ownPalette());ledU.uA.value.set(q.wall);ledU.uB.value.set(cutArt.scene.id==='V'?'#ffffff':q.main);ledU.uText.value=cutArt.scene.id==='V'&&wallArt!=='marquee'?1:0}")
 change('function dressStage(',"const ownPalette=()=>$('theme').value!=='song',dpTrim=x=>dpHarpOn(x)?x.scene.trim:1;\nfunction dressStage(")
 change("$('speed').value=project.speed;SPEED=+project.speed;","$('speed').value=project.speed;SPEED=+project.speed;$('dropFeel').value=project.feel==='half'?'half':'';")
