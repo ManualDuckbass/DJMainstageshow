@@ -186,7 +186,7 @@ exec(Path('spots.py').read_text())
 # --- entrance of a drop ---
 exec(Path('entry.py').read_text())
 # --- second stage ---
-exec(Path('studio.py').read_text())
+exec(Path('nave.py').read_text())
 # --- export ---
 exec(Path('export.py').read_text())
 # beams are hottest where they leave the lens
