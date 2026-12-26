@@ -1,7 +1,7 @@
 // node --test win/beta7/test/tempo.test.js
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('fs'),path=require('path'),vm=require('vm');
 const env=vm.createContext({console});
-vm.runInContext('const buFirst=(a,t)=>{let i=0;while(i<a.length&&a[i]<t)i++;return i};'+fs.readFileSync(path.join(__dirname,'..','tempo.js'),'utf8')+';globalThis.T={tpParts,tpBeats,tpDown,tpPickup,tpLead,tpPunch,tpPlace,tpSmooth}',env);
+vm.runInContext('const buFirst=(a,t)=>{let i=0;while(i<a.length&&a[i]<t)i++;return i};'+fs.readFileSync(path.join(__dirname,'..','tempo.js'),'utf8')+';globalThis.T={tpParts,tpBeats,tpDown,tpPickup,tpLead,tpPunch,tpPlace,tpSmooth,tpWhole,tpSteady}',env);
 const {T}=env,FPS=22050/256;
 // parts: [seconds, bpm, quiet]. Every beat one onset, weaker ones on the off-beat, a little noise.
 function track(parts){
@@ -72,4 +72,23 @@ test('a drop without a lead-in still gets a short announcement',()=>{
  const n=32,lab=Array.from({length:n},(_,k)=>k<16?'verse':'drop'),one=Array(n).fill(1);
  T.tpLead(lab,{low:one,mid:one,high:one,roll:Array(n).fill(0)});
  assert.deepEqual(lab.slice(11,17),['verse','build','build','build','build','drop'])
+});
+// Kicks on every beat, a louder off-beat bass, both with punch. from = first beat in seconds
+const heard=(from,loud,bpm=125,dur=120)=>{
+ const n=Math.ceil(dur*FPS)+2,on=new Float32Array(n),punch=new Float32Array(n),p=60/bpm,put=(t,v)=>{const x=t*FPS,i=Math.floor(x);if(i+1<n){on[i]+=v*(1-x+i);on[i+1]+=v*(x-i);for(let d=-1;d<2;d++)if(i+d>=0)punch[Math.round(x)+d]=v}};
+ for(let t=from;t<dur;t+=p){put(t,1);put(t+p/2,loud)}
+ return {on,punch,dur,bpm,p}
+};
+test('a track that begins on the beat is not counted from its louder off-beat',()=>{
+ const x=(g,p)=>Math.abs(g.start/p-Math.round(g.start/p));
+ let s=heard(0,1.6),g=T.tpWhole(s.on,s.punch,FPS,s.dur,s.bpm);assert.ok(g.begin&&x(g,s.p)<.05,'Lage '+x(g,s.p));
+ // Hardly anything at the beginning's place: the hits decide
+ s=heard(0,4);g=T.tpWhole(s.on,s.punch,FPS,s.dur,s.bpm);assert.ok(!g.begin&&x(g,s.p)>.45);
+ // A track that begins somewhere else follows its hits
+ s=heard(.12,.3);g=T.tpWhole(s.on,s.punch,FPS,s.dur,s.bpm);assert.ok(!g.begin&&Math.abs(g.start/s.p%1-.25)<.03)
+});
+test('the beginning of the file is the first of a bar unless the music clearly says otherwise',()=>{
+ const s=heard(0,.3),beats=Array.from({length:240},(_,i)=>i*s.p),level=first=>(l,r)=>{const k=Math.round(l/s.p)-first;return ((k%4)+4)%4===3?.2:.9-.4*(Math.floor(k/16)%2)};
+ const g=f=>T.tpSteady(s.on,s.punch,FPS,s.dur,s.bpm,beats,f),flat=g(()=>.5);assert.equal(flat.first,0);
+ assert.equal(g(level(0)).first,0);assert.equal(g(level(2)).first,2)
 });

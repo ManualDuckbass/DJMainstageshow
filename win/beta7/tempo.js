@@ -12,6 +12,7 @@ const tempoConfig={
  least:4,              // windows in a row that must agree
  steady:{off:.04,share:.05,miss:.12,window:12}, // exact grid: beats this far off it (share of a beat), share of such beats that shows a slip, share of the punch that may lie elsewhere, seconds that are judged at once
  ramp:{room:.08,step:2,stiff:.12,top:4,longest:60,keep:.9,hold:.6}, // room around both tempos, change per beat (frames) and its price, loudest hit that counts, seconds, share of the score that a fitting bar count may cost, share of the usual hits that still belong to a passage
+ begin:{near:.035,half:.4,miss:.3,bar:.6}, // files mostly begin on the first beat of a bar: tolerance (seconds), punch that a grid from the beginning needs against one half a beat beside it, looser limit for the punch elsewhere, bonus in the search for the bar
  cut:{lags:24,off:.1,better:1.6,gain:.1,least:12} // a cut inside the beat: places tried per beat, smallest shift, how much more punch the new place needs, share of all punch that it wins, shortest passage (seconds)
 };
 // Steady passages: [{from,to,bpm}] in seconds, or null when the tempo does not change.
@@ -58,7 +59,8 @@ function tpFit(on,fps,part){
 }
 // First beat of the bar in a passage. Three cues with the same weight: the energy changes most from bar to bar
 // when the bars are cut right, a short pause at the end of a bar leads into the next one, and new sections start on a bar.
-function tpDown(beats,level){
+// begin = position of the beat at the beginning of the file, which is the first of a bar in most tracks.
+function tpDown(beats,level,begin=null){
  const e=beats.slice(1).map((t,k)=>level(beats[k],t)),turn=[0,0,0,0],rise=[0,0,0,0];
  for(let k=4;k<e.length;k++){
   if(k+3<e.length){let d=0;for(let j=0;j<4;j++)d+=e[k+j]-e[k-4+j];turn[k%4]+=d*d}
@@ -68,7 +70,7 @@ function tpDown(beats,level){
  // Level of the two bars after a beat against the two bars before it, also across the start of the passage
  const P=beats.length>1?beats[1]-beats[0]:.5,step=beats.map((t,k)=>k+w<beats.length&&t-w*P>0?Math.abs(level(t,beats[k+w])-level(k<w?t-w*P:beats[k-w],t)):0);
  step.forEach((v,k)=>{for(let j=Math.max(0,k-6);j<=Math.min(step.length-1,k+6);j++)if(step[j]>v)return;jump[k%4]+=v*v});
- const r=share(jump),all=p.map((v,o)=>v+q[o]+r[o]);
+ const r=share(jump),all=p.map((v,o)=>v+q[o]+r[o]+(o===begin?tempoConfig.begin.bar:0));
  return all.indexOf(Math.max(...all))
 }
 /* Punch of every frame: the low end and the mids jump at the same moment. Only a kick or a snare does that.
@@ -213,15 +215,26 @@ function tpBeats(on,fps,dur,bpm,level,down1=tpDown,punch=null){
  });
  return out.every((t,i)=>!i||t-out[i-1]>.15)?{beats:out,parts,first}:null
 }
+/* The grid of a track with one tempo. Tracks are exported from the first beat of a bar: in a DJ library of 1400 tracks
+   two thirds have a beat at the very beginning, and there it is the "one" in 19 of 20. So a grid that lies half a beat
+   beside the beginning follows an off-beat bass, unless nearly all punch lies there. */
+function tpWhole(on,punch,fps,dur,bpm){
+ const q=tempoConfig.begin,f=tpPlace(on,punch,fps,{from:0,to:dur,bpm}),p=f.period,off=x=>((x/p+.5)%1+1)%1-.5;
+ let x=off(f.start);const miss=tpMiss(punch,fps,f,0,dur);
+ if(Math.abs(Math.abs(x)-.5)*p<=q.near&&tpHeld(punch,fps,f,0,dur,.5)>=q.half*tpHeld(punch,fps,f,0,dur)){f.start+=p/2;x=off(f.start)}
+ return {...f,begin:Math.abs(x)*p<=q.near,miss}
+}
 /* One exact tempo for a track that keeps it, as nearly every produced track does. The tracker follows the loudest
    hits: in breaks and fills it slides, and it can come back half a beat late, on the off-beat bass.
-   Null when its beats already fit or when the kicks do not stay on one grid. */
-function tpSteady(on,punch,fps,dur,bpm,beats){
- const q=tempoConfig.steady,f=tpPlace(on,punch,fps,{from:0,to:dur,bpm}),p=f.period,out=[];
+   Null when its beats already fit or when the kicks do not stay on one grid.
+   first = first beat of a bar, only for tracks that start on a beat. */
+function tpSteady(on,punch,fps,dur,bpm,beats,level=null,whole=tpWhole(on,punch,fps,dur,bpm)){
+ const q=tempoConfig.steady,f=whole,p=f.period,out=[];
  const off=beats.filter(t=>{const x=(t-f.start)/p;return Math.abs(x-Math.round(x))>q.off});
- if(off.length<q.share*beats.length||tpMiss(punch,fps,f,0,dur)>q.miss)return null;
+ if(!f.begin&&off.length<q.share*beats.length||f.miss>(f.begin?tempoConfig.begin.miss:q.miss))return null;
  for(let t=f.start-Math.floor(f.start/p+.05)*p;t<dur+p;t+=p)out.push(t);
- return {beats:out,bpm:f.bpm}
+ const zero=((Math.round(-out[0]/p)%4)+4)%4;
+ return {beats:out,bpm:f.bpm,first:f.begin&&level?tpDown(out.filter(t=>t<dur),level,zero):null}
 }
 // A drop whose first bar is much weaker than the next ones starts one bar later.
 function tpPickup(lab,level,bass=null){
