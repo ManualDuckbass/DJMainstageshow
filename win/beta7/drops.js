@@ -42,6 +42,8 @@ const dropConfig={
   rush:4,          // hits in one beat from which the row swings twice as fast
   answer:14,       // beats of sixteen that belong to the lasers, the rest is the answer of the other lights
   wall:.35,        // LED wall while the lasers play
+  crowd:[2.3,2.9], // hits per beat over four bars from which every projector gets a second and a third beam
+  full:3.2,        // hits per beat of the one bar in a drop that may get the whole lattice
   haze:.35,        // how much the fog on the floor takes the colour of the laser row
   ends:{run:1,dark:1.5,'':1.2}
  },
@@ -154,13 +156,24 @@ const dpSwingAt=(sys,r,stage)=>{const i=Math.floor(r+1e-6),q=i+(r-i)*(dpFast(sys
 // The row at this moment. r = beats of the 140 grid since the start of the drop. Above 180 BPM the cut runs at half speed.
 // It plays in every bar of a drop, whatever riff the heads have. Only "Strobe" switched off stops it.
 const dpPace=sys=>sys.hits.slow?2:A.period<.33?.5:1;
+// How many beams a projector has follows the speed of the music, heard over four bars: 1 in slow parts, up to 3 in fast ones.
+// The whole lattice is a rare accent: only the fastest bar of a drop, not in its first four, and only when
+// it is really fast and the bars around it are not slow.
+function dpCrowd(a,s,runs){
+ const C=dropConfig.half,per=[];for(let i=s.b0;i<s.b1;i++){const m=(runs.find(r=>i-s.b0<r.b1-s.b0)||runs.at(-1)).hits,n=m.step?lowerHit(m.step,(a.beats[4*i+4]??a.beats.at(-1))-.02)-lowerHit(m.step,a.beats[4*i]-.02):0;per.push(n/(m.slow?8:4))}
+ const beams=per.map((_,i)=>{const k=i-i%4,w=per.slice(k,k+4),v=w.reduce((x,y)=>x+y,0)/w.length;return 1+C.crowd.filter(c=>v>=c).length});
+ let full=-1;for(let i=4;i<per.length;i++)if(per[i]>=C.full&&beams[i]>1&&(full<0||per[i]>per[full]))full=i;
+ return {beams,full}
+}
+const dpFan=[[0],[-.09,.09],[-.17,0,.17]]; // lean of the beams of one projector next to each other
 function dpScene(x){
  const {sys,f}=x,pace=dpPace(sys),at0=x.b+4*sys.from,r=pace*at0,B=A.beats,m=Math.floor(4*sys.s.b0+at0+1e-6),beat=(B[m+1]-B[m]||A.period)/pace,q=2*r+1e-6,place=Math.floor(q),bars=sys.s.b1-sys.s.b0;
  const stage=Math.max(0,Math.min(3,Math.floor(4*(x.b/4+sys.from+1e-6)/bars))),show=dpShows[sys.hits.straight?'straight':'half'][sys.show],id=(stage>2?show.peak:show.cut)[dpMod(place,16)];
  const on=x.b>=0&&id!=='.'&&!f.quiet&&!dpAnswer(sys,x.b)&&!(x.fill&&x.fill!=='music'&&x.part>=1);
+ const crowd=sys.crowd,bar=Math.floor((x.b+1e-6)/4)+sys.from,full=!!crowd&&crowd.full===bar&&(!sys.hits.slow||dpMod(r+1e-6,8)>=4);
  // The path is always the same. The row goes on with every sixteenth and with every hit in between.
  const step=f.fine,at=age=>dpSwingAt(sys,r-age/beat,stage),n=Math.floor(4*r+1e-6);
- return {on,id,stage,n,white:id==='W'?1-ease(clamp(((q-place)*.5*beat-.06)/.2)):0,now:at(step.age),was:at(step.age+step.before),
+ return {on,id,stage,n,r,full,beams:crowd?.beams[bar]||1,white:id==='W'?1-ease(clamp(((q-place)*.5*beat-.06)/.2)):0,now:at(step.age),was:at(step.age+step.before),
   go:ease(clamp(step.age/Math.min(dropConfig.half.snap,.7*step.gap))),pulse:lerp(dropConfig.half.glow,1,f.step)}
 }
 // The end of every four bars and the first hit of a drop belong to the other lights.
@@ -172,11 +185,14 @@ const dpRowColour=(x,a,b)=>{const q=(x.sys.side+(x.scene.stage>>1))%2?b:a,other=
 const dpHarpOn=x=>!!x?.scene;
 // n = place in the row, j = beam of the projector. Null = this beam is dark.
 function dpHarpRay(x,n,j){
- const s=x.scene;if(!s.on||j>1)return null;
+ const s=x.scene;if(!s.on)return null;
+ if(s.full){const q=latticeRay(s.r,100,n,j);return q&&{...q,on:q.on*lerp(s.pulse,1,s.white),white:s.white}}
+ // Beam 0 and its mirror image, then the same pair for every further beam of the fan.
+ const k=j>>1,fan=dpFan[s.beams-1];if(k>=fan.length)return null;
  // The snare lights everything and gives every beam its mirror image. In between the beams go on and off.
- if(j?s.white<.05:s.id!=='W'&&s.stage<3&&!dpGates[x.sys.gate].lit(n,s.n))return null;
- const move=dpMoves[x.sys.motion],at=q=>move.lean(dpRow[n],q.v,q.q,q.a),lean=lerp(at(s.was),at(s.now),s.go);
- return {lean:j?-lean:lean,on:j?s.white:lerp(s.pulse,1,s.white),white:s.white}
+ if(j%2?s.white<.05:s.id!=='W'&&s.stage<3&&!dpGates[x.sys.gate].lit(n,s.n))return null;
+ const move=dpMoves[x.sys.motion],at=q=>move.lean(dpRow[n],q.v,q.q,q.a),lean=lerp(at(s.was),at(s.now),s.go)+fan[k];
+ return {lean:j%2?-lean:lean,on:j%2?s.white:lerp(s.pulse,1,s.white),white:s.white,wide:1.5-.35*(fan.length-1)}
 }
 
 /* ---------- riffs ---------- */
@@ -336,7 +352,8 @@ function dpPlan(a,plans,seed,genre,variations,feel=''){
   const c=plan.c,d=c.direction,drop=plan.role==='drop';if(!d||!drop&&plan.role!=='groove'){pic=null;continue}
   if(plan.part!==part){part=plan.part;opened.riff.clear();opened.fig.clear()}
   if(!heard.has(c.s))heard.set(c.s,{runs:genre==='trap'?dpHalfRuns(a,c.s,feel==='half'&&drop):[{b1:1/0,hits:dpInstruments(a,c.s)}],ear:dpListen(a,c.s,plan.hero||!!plan.drop?.hero)});
-  const {runs,ear}=heard.get(c.s),m=(runs.find(r=>c.i<r.b1)||runs.at(-1)).hits;
+  const now=heard.get(c.s),{runs,ear}=now;if(genre==='trap'&&drop&&!now.crowd)now.crowd=dpCrowd(a,c.s,runs);
+  const m=(runs.find(r=>c.i<r.b1)||runs.at(-1)).hits;
   const half=m.half?dropConfig.half:null,table=half?dpHalf:dpRiffs;
   if(!drop&&!m.half&&m.kickShare<.5){pic=null;continue} // no beat, no riff
   const into=c.i-c.s.b0,again=variations?.[c.mark]|0,turn=!!pic&&pic.s===c.s&&pic.hits!==m,first=!pic||pic.s!==c.s,age=first?0:into-pic.from;
@@ -368,7 +385,7 @@ function dpPlan(a,plans,seed,genre,variations,feel=''){
    pic={s:c.s,from:into,riff,fig:home&&home!==pic?.fig?home:fig,flip:rng()<.5?-1:1,offset:Math.floor(rng()*4),move,
     pace:move==='hold'?16:move==='glide'?liPick(rng,[[4,.4+heat],[8,1]]):liPick(rng,[[4,1.2],[2,drop?.8+heat:.2],[8,genre==='house'?1:.4]]),
     mono:rng()<.6,rest:liPick(rng,[['outer',1],['floor',1],['ring',.8]]),end:liPick(rng,Object.entries(dropConfig.ends)),late:rng()*dropConfig.hand,
-    hits:m,ear,drop,at:c.i,early:clamp(dropConfig.early/a.period,.5,.9)};
+    hits:m,ear,drop,crowd:now.crowd,at:c.i,early:clamp(dropConfig.early/a.period,.5,.9)};
    // Quick cuts on kick and snare. A track counted at 70 BPM has half as many beats.
    if(half){if(move==='snap')pic.pace=liPick(rng,[[2,1.2+heat],[4,.8]]);if(m.slow)pic.pace/=2;pic.end=liPick(rng,Object.entries(half.ends))}
    if(genre==='trap'&&drop){ // two laser moves per picture, two bars each
@@ -392,7 +409,7 @@ function dpPlan(a,plans,seed,genre,variations,feel=''){
   const riff=dpAll[pic.riff];
   d.sysWhy=(pic.from===into?'Neues Bild: ':'Bild bleibt: ')+dpFigures[pic.fig].name+', '+riff.name+'.'+(ear.news[into]?' Gehört: '+ear.news[into]+'.':'')+
    (!drop?(st>was?' Eine Gruppe mehr.':' Laser bleiben für den Drop.'):riff.all||riff.solo?'':pic.show?'':first?' Erster Schlag mit vollem Rig.':st<2?' Laser gehen in Reserve.':was<2?' Die Laser kommen zurück.':st>was?' Volles Rig.':'')+
-   (pic.race&&pic.from===into?' Laser: '+(pic.show?dpMoves[pic.motion].name+', die Strahlen '+dpGates[pic.gate].name+', im ganzen Drop. Schnitt: '+dpShows[pic.hits.straight?'straight':'half'][pic.show].name:pic.race.map(id=>dpRaces[id].name).join(', dann '))+'.':'')+
+   (pic.race&&pic.from===into?' Laser: '+(pic.show?dpMoves[pic.motion].name+', die Strahlen '+dpGates[pic.gate].name+', im ganzen Drop. Schnitt: '+dpShows[pic.hits.straight?'straight':'half'][pic.show].name+'. Tempo: '+10*(pic.crowd?.beams[into]||1)+' Strahlen':pic.race.map(id=>dpRaces[id].name).join(', dann '))+'.':'')+
    (ear.fills.slice(into,into+c.end-c.i).some(x=>x>=0)?' Der Kick-Fill läuft über das Rig.':'')
  }
  return pictures

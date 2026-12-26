@@ -17,6 +17,7 @@ function latticeRay(beat,spread,n,j){
  const c=latticeConfig,{open,hole}=latticeOpen(spread),q=4*beat,p=q-Math.floor(q);
  const u=2*(j+p)/c.beams-1,r=Math.abs(u),soft=v=>Math.min(1,Math.max(0,v/c.edge));
  const on=soft(1-r)*soft(open*(1+c.edge)-r)*(hole?soft(r-hole):1);
- return on>.01?{lean:(n<5?-1:1)*u*c.reach,on,white:0,grid:true}:null
+ return on>.01?{lean:(n<5?-1:1)*u*c.reach,on,white:0,wide:c.width}:null
 }
 const latticeGlow=spread=>{const {open,hole}=latticeOpen(spread);return Math.max(0,open-hole)};
+const latticeFor=(look,genre)=>look==='grid'&&genre!=='trap'?'apex':look;
