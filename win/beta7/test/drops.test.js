@@ -2,8 +2,8 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const dir=path.join(__dirname,'..');
 const env=vm.createContext({console,lowerHit:(a,t)=>{let l=0,r=a.length;while(l<r){const m=l+r>>1;if(a[m]<t)l=m+1;else r=m}return l}});
 vm.runInContext('let A=null;const project={},FX={strobe:true,laser:true};const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),lerp=(a,b,t)=>a+(b-a)*t,ease=x=>x*x*(3-2*x),TAU=Math.PI*2;'+
- ['engine.js','drops.js'].map(f=>fs.readFileSync(path.join(dir,f),'utf8')).join('\n')+
- ';globalThis.D={dpPlan,dpFigures,dpRiffs,dpLasers,dpPoses,dpStep,dpHits,dpInstruments,dropConfig,dpLaserRay,dpListen,dpPose,dpWay,dpHalf,dpHalfTime,dpHalfRuns,dpZone,dpRaces,dpMoves,dpBuild,dpHarpRay,dpGates,dpAnswer,dpOpening,dpPair,dpShows,dpRowColour,play:(a,dir,h,t)=>{A=a;const x=dpFrame(dir,t);return x&&[x,h.map(q=>dpLevel(q,dir,x))]}}',env);
+ ['engine.js','lattice.js','drops.js'].map(f=>fs.readFileSync(path.join(dir,f),'utf8')).join('\n')+
+ ';globalThis.D={dpPlan,dpFigures,dpRiffs,dpLasers,dpPoses,dpStep,dpHits,dpInstruments,dropConfig,dpLaserRay,dpListen,dpPose,dpWay,dpHalf,dpHalfTime,dpHalfRuns,dpZone,dpRaces,dpMoves,dpBuild,dpHarpRay,dpCrowd,dpGates,dpAnswer,dpOpening,dpPair,dpShows,dpRowColour,play:(a,dir,h,t)=>{A=a;const x=dpFrame(dir,t);return x&&[x,h.map(q=>dpLevel(q,dir,x))]}}',env);
 const {D}=env;
 // drops: list of lengths in bars. claps / offs switch the instruments on.
 function song(drops,{period=60/130,claps=true,offs=true,lab='drop',hi=()=>.3,extra=[]}={}){
@@ -181,7 +181,7 @@ test('never more than three flashes of the rig in one second, however fast the m
 });
 // The laser row: ten projectors, two beams each
 const row=(a,c,t)=>{const x=D.play(a,{c,flow:flowAt(a,t)},rig.slice(0,1),t)[0],o=[];for(let n=0;n<10;n++)for(const j of [0,1])o.push(D.dpHarpRay(x,n,j));return [x,o]};
-const full=x=>({...x,scene:{...x.scene,on:true,id:'W',white:1}}); // all beams, to look at the formation alone
+const full=x=>({...x,scene:{...x.scene,on:true,id:'W',white:1,full:false,beams:1}}); // all beams, to look at the formation alone
 test('a drop has one system: movement, switching and cut stay, only the size grows',()=>{
  const used=new Set(),gates=new Set();
  for(const grid of [140,70])for(let seed=1;seed<=30;seed++){
@@ -255,4 +255,12 @@ test('half-time by hand: a loud kick click on 1 hides the snare, the setting bri
 });
 test('the row never takes a pale colour of the palette',()=>{
  const red={r:1,g:.02,b:.03},white={r:.8,g:.87,b:1};for(const side of [0,1])for(const stage of [0,2])assert.equal(D.dpRowColour({sys:{side},scene:{stage}},red,white),red)
+});
+test('the number of beams follows the speed of the music, the whole lattice stays a rare accent',()=>{
+ const p=.5,beats=Array.from({length:4*24+1},(_,i)=>i*p),bars=(...n)=>n.flatMap((k,i)=>Array.from({length:k},(_,j)=>(4*i+4*j/k)*p));
+ const crowd=n=>D.dpCrowd({beats},{b0:0,b1:n.length},[{b0:0,b1:n.length,hits:{step:bars(...n)}}]);
+ const calm=crowd(Array(8).fill(6));assert.ok(calm.beams.every(x=>x===1));assert.equal(calm.full,-1);
+ const mixed=crowd([6,6,6,6,10,10,10,10,12,12,14,12,8,8,8,16]);
+ assert.deepEqual([...mixed.beams],[1,1,1,1,2,2,2,2,3,3,3,3,2,2,2,2]);assert.equal(mixed.full,15);
+ assert.equal(crowd([16,16,16,16,8,8,8,8]).full,-1,'never in the first four bars')
 });
