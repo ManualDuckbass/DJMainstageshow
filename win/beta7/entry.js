@@ -1,18 +1,17 @@
 /* ---------- entrance of a drop ----------
-   Three things: the light never goes out before the drop but grows calmly into it, the build-up already
+   Three things: when the fast part of the build-up ends, the light gets calm but never goes out, the build-up already
    wears the colours of its drop, and the camera takes another ride into every drop of a song.
    Pure functions of (analysis, seed, time), so seek and export agree. */
 const entryConfig={
- swell:1,longest:4, // beats before the drop in which the light grows. It starts with the end of the last pulse, at most `longest` beats before
- from:[.34,.62],to:.88, // level of the heads at the start (after slow and after fast pulses) and at the end. The hit itself is brighter
- warm:[.1,.3],     // blinders during the swell: start after fast pulses, end
- reach:.45,        // the light opens from the centre outwards: share of the swell until the outer lamps join
+ swell:1,longest:4, // beats before the drop in which the light is calm. It starts with the end of the last pulse, at most `longest` beats before
+ calm:.27,to:.46,   // level of the heads in the breath and right before the kick. The hit itself is far brighter
+ fall:.45,rise:.6, // beats until the fast light has settled, share of the breath after which it lifts a little
+ warm:.14,         // blinders right before the kick
  hold:[.24,.4],wall:.3, // lamps and wall while the rhythm pauses for longer: they breathe with the voice and never go out
- bed:.19,          // glow of every head between the pulses of a build-up, so no gap between two hits is black
  glow:.4,settle:7, // glow of the heads after the hit, beats until only the picture of the drop is left
  hue:.1,           // colours closer than this (share of the colour wheel) count as the same direction
- ride:32,blend:4,  // longest ride before the drop, beats to leave the shot before
- close:16,         // longest ride with a cut (a ride can set its own, `long`)
+ ride:16,blend:4,  // longest ride before the drop, beats to leave the shot before
+ close:2,         // longest ride with a cut: only the breath, the build-up itself plays on the stage
  land:10,home:[8,20] // beats of the way out after the hit, beats in which the ride hands over to the drop camera
 };
 // 0..1 in the last moment before the drop, null everywhere else.
@@ -22,22 +21,23 @@ function entrySwell(plan,t){
  return t<from?null:clamp((t-from)/Math.max(.05,plan.at-from))
 }
 // The cue that follows. The drop section may begin a few milliseconds before its first kick.
-// The picture of the build-up stays on the wall and gets brighter, the blinders warm up and pass into the hit.
+// The breath belongs neither to the build-up nor to the drop: the picture stays, the wall gets calm, nothing flashes.
+const entryLift=b=>ease(clamp((b.swell-entryConfig.rise)/(1-entryConfig.rise)));
 function entryWall(d,b,own){
- const [from,to]=entryConfig.warm;d.flare=Math.max(d.flare||0,lerp(from*b.pace,to,Math.pow(b.swell,1.6)));
- if(!('wall' in own))d.wall=Math.max(d.wall,lerp(d.wall,.95*d.pr.wall*.01,b.swell))
+ const u=entryLift(b);d.flare=Math.max(d.flare||0,entryConfig.warm*u*u);
+ if(!('wall' in own))d.wall=lerp(d.wall,lerp(.4,.62,u)*d.pr.wall*.01,ease(clamp(b.age/entryConfig.fall)))
 }
 const entryNext=c=>c.s.lab==='drop'?c:A.phrases[c.idx+1];
-// Level of one head. b.pace = how fast the last pulses were, 0..1. before = what the build-up would show, so the swell starts without a step.
+// Level of one head in the breath: one steady light, a little stronger in the centre, that lifts just before the kick.
+// before = what the build-up showed last, so the fast light settles without a step. b.age = beats since the last pulse.
 function entryLevel(h,b,before){
- const q=entryConfig,s=b.swell,from=lerp(...q.from,b.pace),open=ease(clamp((s-q.reach*Math.min(1,Math.abs(h.x)))/(1-q.reach)));
- return lerp(before,Math.max(before*(1-s),lerp(from,q.to,s*s)*lerp(lerp(.35,1,b.pace),1,open)),ease(clamp(s*lerp(3,9,b.pace))))
+ const q=entryConfig;return lerp(before,lerp(q.calm,q.to,entryLift(b))*(1-.25*Math.min(1,Math.abs(h.x))),ease(clamp(b.age/q.fall)))
 }
 // A longer pause of the rhythm: a steady glow that breathes with the voice, the centre a little brighter.
 const entryHold=(h,b)=>lerp(entryConfig.hold[0],entryConfig.hold[1],Math.max(b.draw,b.voice??0))*(1-.3*Math.min(1,Math.abs(h.x)));
-const entryBed=(h,b)=>b?.pre?entryConfig.bed*b.mix*(1-.35*Math.min(1,Math.abs(h.x))):0;
 // 1 on the first hit, 0 when the drop has found its own picture. b = beats of the 140 grid since the start of the drop.
-const entryGlow=(sys,b)=>sys.drop&&sys.from===0&&b>=0?1-ease(clamp(b/entryConfig.settle)):0;
+// Only the dark laser drops of Trap/Dubstep need it, elsewhere it would cover the beat.
+const entryGlow=(sys,b)=>genre==='trap'&&sys.drop&&sys.from===0&&b>=0?1-ease(clamp(b/entryConfig.settle)):0;
 
 // Colours. The drop keeps its pair, the build-up in front of it moves into the same family.
 // White and very pale colours go with everything.
@@ -46,6 +46,7 @@ function entryColours(own,drop){
  const goal=drop.map(liHsl),near=x=>{const v=liHsl(x);return entryPale(v)||goal.some(g=>!entryPale(g)&&Math.abs(liHueGap(g[0],v[0]))<=entryConfig.hue)};
  const main=entryPale(goal[0])&&!entryPale(goal[1])?drop[1]:drop[0],other=main===drop[0]?drop[1]:drop[0];
  const out=own.map(near),pair=[out[0]?own[0]:main,out[1]?own[1]:liPalette('analog',main,other)[1]];
+ if(pair[0]===pair[1])pair[1]=liPalette('analog',main,other)[1];
  // Two pale colours would lose the direction
  return pair.every(x=>entryPale(liHsl(x)))?[main,pair[1]]:pair
 }
@@ -79,7 +80,7 @@ const entryRides={
  spiral: {group:'above',name:'Spirale von oben herab',start:[.62,23,15.5,2.6,44,0],hit:[-.3,15,6.4,3.4,48,0],land:[-.12,25.5,4.4,4.6,39,0]},
  top:    {group:'above',calm:true,cut:true,name:'senkrecht von oben auf die Bühne',start:[1.6,15.5,8.5,0,.5,-2,48,.3],pre:[.3,13.4,6.6,0,.5,-2,44,-.12],hit:[1.5,13,15,0,2.6,-3,46,0],land:[1.2,5.4,25.5,0,4.6,-3,39,0]},
  desk:   {group:'desk',calm:true,cut:true,name:'hinter dem DJ ins Publikum',start:[1.9,3,-5.4,-.6,2.4,6,48,0],pre:[.7,3.3,-4.6,-.2,2.1,6,44,0],hit:[1.2,2.6,10,0,3.4,-4,50,0],land:[2.6,5.2,25,0,4.6,-3,39,0]},
- hands:  {group:'desk',calm:true,cut:true,long:8,name:'an den Händen des DJs',start:[.54,2.23,-.51,.33,1.64,.04,39,0],pre:[-.1,2.26,-.56,-.2,1.64,.04,33,0],hit:[-3.4,1.4,11.5,0,4.4,-4,52,0],land:[-3.8,4.8,24.5,0,4.6,-3,40,0]},
+ hands:  {group:'desk',calm:true,cut:true,name:'neben dem DJ über das Pult',start:[1.1,2.75,-2.3,.1,2.15,4,44,0],pre:[.5,2.6,-1.9,-.1,2.35,4,40,0],hit:[-3.4,1.4,11.5,0,4.4,-4,52,0],land:[-3.8,4.8,24.5,0,4.6,-3,40,0]},
  above:  {group:'desk',cut:true,name:'über die Schulter der Bühne',start:[4.2,6.1,-9.5,0,1.6,3.5,46,0],pre:[2,5.2,-8,0,1.7,3.5,40,0],hit:[4.6,7.4,15.5,0,3.8,-4,46,0],land:[3.4,5.8,25.5,0,4.6,-3,39,0]},
  pull:   {group:'desk',name:'nah am DJ, mit dem Drop zurück',start:[.5,17,3.6,3.6,42,0],hit:[.3,8.2,2.5,2.3,42,0],land:[.16,25.5,5,4.6,39,0]}
 };

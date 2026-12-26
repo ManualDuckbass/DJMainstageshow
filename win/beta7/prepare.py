@@ -1,5 +1,5 @@
 from pathlib import Path
-import re,uuid
+import os,re,uuid
 src=Path('../../focus131.html').read_text()
 s=src.replace('Mainstage · Kick-Flammen','Mainstage').replace('Du kannst eine Audiodatei auch hierher ziehen. Deine Musik bleibt im Browser.', 'Ziehe deinen Track ins Fenster oder öffne ihn mit Strg + O. Deine Musik bleibt auf dem PC.').replace('Szenen bleiben in diesem Browser gespeichert.','Szenen werden in deinem Windows-Profil gespeichert.').replace('Speichern im Browser nicht möglich.', 'Lokales Speichern nicht möglich.').replace('Dieses Audioformat kann der Browser nicht abspielen.', 'Dieses Audioformat wird auf diesem PC nicht unterstützt.').replace('Bitte Seite neu laden oder Chrome/Edge verwenden.', 'Starte Mainstage neu und prüfe deinen Grafiktreiber sowie Microsoft Edge WebView2.').replace('Videoexport wird von diesem Browser nicht unterstützt – bitte Chrome oder Edge verwenden.', 'Auf diesem PC ist kein kompatibler Video-Encoder verfügbar.').replace('Dein Browser kann nicht offline rendern – die Show wird einmal komplett abgespielt und dabei aufgenommen.', 'Mainstage spielt die Show einmal vollständig ab und zeichnet sie in Echtzeit auf.').replace('Der Browser konnte die Aufnahme nicht starten.', 'Mainstage konnte die Aufnahme nicht starten.').replace('title="Vollbild"','title="Vollbild (F11)"')
 s=s.replace("window.__ok = true;", """window.addEventListener('keydown',e=>{
@@ -185,8 +185,15 @@ exec(Path('dub.py').read_text())
 exec(Path('spots.py').read_text())
 # --- entrance of a drop ---
 exec(Path('entry.py').read_text())
+exec(Path('rise.py').read_text())
+# --- length of the build-up, entrance of every drop, AI grid ---
+exec(Path('lead.py').read_text())
+# --- playback ---
+exec(Path('live.py').read_text())
 # --- export ---
 exec(Path('export.py').read_text())
 # beams are hottest where they leave the lens
 change('ph*=1.+.11*exp(-max(0.,P.y)*.65);','ph*=1.+.11*exp(-max(0.,P.y)*.65);ph*=1.+.75*exp(-t*.62);')
+# Only for the test on Windows: lets the test read the state of the running show. Never set for a release.
+if os.environ.get('MAINSTAGE_TEST'):change('window.__ok = true;','window.__ok = true;window.__e=x=>eval(x);')
 Path('app.html').write_text(s)

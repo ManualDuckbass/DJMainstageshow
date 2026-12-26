@@ -1,0 +1,109 @@
+name: Windows-Test
+
+# Baut das Programm, installiert es auf einem Windows-Rechner und misst Build-up und Drop beim Abspielen.
+# Veröffentlicht nichts.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths: ['win/beta7/**', 'focus131.html', '.github/workflows/windows-test.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Testversion und Testsong bauen
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Werkzeuge
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            g++-mingw-w64-x86-64-posix binutils-mingw-w64-x86-64 nsis p7zip-full
+          sudo apt-get install -y lmms
+          python -m pip install pefile==2024.8.26
+      - name: Automatische Tests
+        run: node --test win/beta7/test/*.test.js
+      - name: Installer
+        env:
+          MAINSTAGE_TEST: '1'
+        run: |
+          bash win/beta7/package.sh
+          mkdir -p pack && cp Mainstage-Beta-Setup-*.exe pack/setup.exe && cp win/beta7/test/windows.mjs pack/
+      - name: Testsong aus den LMMS-Beispielen und passende rekordbox-XML
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          lmms render /usr/share/lmms/projects/demos/Jousboxx-BuzzerBeater.mmpz -f wav -s 44100 -o pack/song.wav > /dev/null
+          size=$(stat -c %s pack/song.wav)
+          cat > pack/song.xml <<XML
+          <?xml version="1.0" encoding="UTF-8"?>
+          <DJ_PLAYLISTS Version="1.0.0"><COLLECTION Entries="1"><TRACK TrackID="1" Name="song" Size="$size" TotalTime="$(( (size - 44) / 176400 ))" AverageBpm="128.00" Location="file://localhost/C:/song.wav"><TEMPO Inizio="0.000" Bpm="128.00" Metro="4/4" Battito="1"/></TRACK></COLLECTION></DJ_PLAYLISTS>
+          XML
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pack
+          path: pack
+          retention-days: 1
+
+  windows:
+    name: Unter Windows abspielen (${{ matrix.name }})
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: rekordbox-XML, xml: song.xml, ai: ''}
+          - {name: rekordbox-XML und KI, xml: song.xml, ai: ai}
+          - {name: nur KI, xml: '-', ai: ai}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pack
+      - name: Installieren
+        run: |
+          Start-Process .\setup.exe -ArgumentList '/S' -Wait
+          Get-ChildItem "$env:LOCALAPPDATA\Programs\Mainstage Beta" | Select-Object Name, Length
+          npm install --no-audit --no-fund playwright-core@1.56.1
+      - name: Starten und messen
+        run: |
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222 --autoplay-policy=no-user-gesture-required'
+          # Der Rechner in der Cloud läuft mit Administratorrechten, dort gilt nur die Richtlinie
+          $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Path $policy -Force | Out-Null
+          Set-ItemProperty -Path $policy -Name 'Mainstage.exe' -Value $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
+          Start-Process "$env:LOCALAPPDATA\Programs\Mainstage Beta\Mainstage.exe"
+          Start-Sleep 12
+          Get-Process Mainstage | Select-Object Id, MainWindowTitle, Responding | Format-List
+          Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Select-Object -First 1 -ExpandProperty CommandLine
+          Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue | Select-Object pv | Format-List
+          $rest = @('song.wav', '${{ matrix.xml }}', '128', '8,24,40,90')
+          if ('${{ matrix.ai }}') { $rest += 'ai' }
+          node windows.mjs @rest
+      - name: Fehlerbericht der KI und Bilder
+        if: always()
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [Windows.Forms.SystemInformation]::VirtualScreen
+          $i = [Drawing.Bitmap]::new($b.Width, $b.Height)
+          try { [Drawing.Graphics]::FromImage($i).CopyFromScreen($b.X, $b.Y, 0, 0, $i.Size); $i.Save("$pwd\bildschirm.jpg", [Drawing.Imaging.ImageFormat]::Jpeg) } catch { "Kein Bild vom Bildschirm: $_" }
+          $f = "$env:LOCALAPPDATA\Mainstage\AI2\Fehler.txt"
+          if (Test-Path $f) { Get-Content $f -Tail 30 }
+          Get-ChildItem *.jpg | ForEach-Object { "BILD $($_.Name) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)) }

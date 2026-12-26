@@ -57,7 +57,7 @@ const buildConfig={
  // each/mean = rhythm of every half beat and of the whole breath against the eight beats before
  calm:{most:8,before:16,each:.72,mean:.56,bass:.1},
  // Pulse width: share of the interval with a ceiling per note value
- pulse:{duty:.35,ceiling:{1:.120,2:.070,4:.035,8:.020},frames:2.2},
+ pulse:{duty:.42,ceiling:{1:.170,2:.100,4:.050,8:.028},frames:2.2},
  // Drop cue. `lead` is the user's light offset in ms, the kick itself confirms the cue.
  drop:{confirm:.6,lead:0,leadMax:150},
  // Genre presets. stop = beats before the drop where the pulses end when the music itself does not breathe. Strobe = share of the strobe lamps per note value.

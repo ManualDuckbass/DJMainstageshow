@@ -49,9 +49,9 @@ test('a riser without a roll does not invent a fast roll',()=>{
 });
 test('reference timing at 130 BPM: spacing 461/230/115/57 ms and flash ceilings',()=>{
  const r=built();assert.equal(r.heard,true);
- for(const [bar,gap,lo,hi] of [[1,461,80,120],[4.5,230,50,70],[6.25,115,25,35],[7.25,57,15,20]]){
+ for(const [bar,gap,lo,hi] of [[1,461,130,170],[4.5,230,80,100],[6.25,115,40,50],[7.25,57,20,28]]){
   const t=S.beats[48]+bar*4*P,x=r.pulses.filter(q=>q.time>=t-1e-6)[0];
-  near(x.gap*1000,gap,1,'Abstand');assert.ok(x.len*1000>=lo&&x.len*1000<=hi+1e-6,'Blitz '+x.len*1000);assert.ok(x.len<=.4*x.gap)
+  near(x.gap*1000,gap,1,'Abstand');assert.ok(x.len*1000>=lo&&x.len*1000<=hi+1e-6,'Blitz '+x.len*1000);assert.ok(x.len<=.5*x.gap)
  }
  for(let i=1;i<r.pulses.length;i++)assert.ok(r.pulses[i].time>=r.pulses[i-1].time+r.pulses[i-1].len+.03)
 });

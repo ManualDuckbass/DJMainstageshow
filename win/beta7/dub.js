@@ -98,6 +98,12 @@ function dubListen(env,beats,bars,dur){
  });
  return {lab,half}
 }
+// Sections of a half-time track that plays in another genre. Null unless most bars of its drops are in half-time.
+function dubForeign(env,beats,bars,dur){
+ const {lab,half}=dubListen(env,beats,bars,dur);if(!lab)return null;
+ const drop=lab.flatMap((x,k)=>x==='drop'?[half[k]]:[]);
+ return drop.filter(Boolean).length>=.75*drop.length?lab:null
+}
 
 /* ---------- which track is heard this way ---------- */
 function dubWanted(id,j){
@@ -112,7 +118,7 @@ function dubDrafts(id){
  for(let i=0;i<localStorage.length;i++){
   const key=localStorage.key(i),end=key.startsWith(start)?key.slice(start.length):null;
   if(end===null||end.includes(':')||end.includes('-show1-')||end&&end[0]!=='-')continue;
-  const d=readLocal(key,null);if(d)out.push({dub:end.endsWith('-dub1'),genre:d.genre,edits:Object.keys(d.edits||{}).length>0,date:+new Date(d.date||0)||0})
+  const d=readLocal(key,null);if(d)out.push({dub:end.endsWith('-dub1'),box:end.includes('-rb1-'),genre:d.genre,edits:Object.keys(d.edits||{}).length>0,date:+new Date(d.date||0)||0})
  }
  return out
 }
