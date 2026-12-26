@@ -39,8 +39,10 @@ const play=async(at,draw)=>run(`new Promise(ok=>{
   if(audio.currentTime<${at}+3&&rows.length<6000)requestAnimationFrame(f);else{window.__draw=false;ok({rows,links:renderer.info.programs.length-n0,lag:soundLag()})}};
  requestAnimationFrame(f)})`);
 for(const t of want){
- const r=await play(t,false),w=r.rows.filter(x=>Math.abs(x[1]-t)<.6);let best=[-1e9];
- for(let i=1;i<w.length;i++)if(w[i][2]-w[i-1][2]>best[0])best=[w[i][2]-w[i-1][2],w[i][1]-t];
+ const r=await play(t,false),w=r.rows.filter(x=>Math.abs(x[1]-t)<.6);
+ // The hit is the first frame above the middle between the calm light before the drop and the brightest light after it.
+ // The largest step would not do: the second kick of a drop can jump just as far.
+ const half=(w[0][2]+Math.max(...w.map(x=>x[2])))/2,hit=w.find(x=>x[2]>half),best=[0,hit?hit[1]-t:99];
  const dt=r.rows.slice(1).map((x,i)=>x[0]-r.rows[i][0]).sort((x,y)=>x-y);
  say('Drop',t.toFixed(2),'· Lichtschlag',(1000*best[1]).toFixed(0),'ms neben dem gehörten Kick · Licht vorher/nachher',w.filter(x=>x[1]<t-.02).at(-1)?.[2].toFixed(1),w.find(x=>x[1]>t+.03)?.[2].toFixed(1),'· Rechenzeit je Bild ohne Grafik: Mitte',dt[dt.length>>1].toFixed(1),'höchstens',dt.at(-1).toFixed(0),'ms · Tonverzögerung',(1000*r.lag).toFixed(0),'ms');
  if(Math.abs(best[1])>.05){bad++;say('LICHTSCHLAG FALSCH')}
