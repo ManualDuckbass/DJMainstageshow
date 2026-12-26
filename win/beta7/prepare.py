@@ -188,6 +188,8 @@ exec(Path('entry.py').read_text())
 exec(Path('rise.py').read_text())
 # --- length of the build-up, entrance of every drop, AI grid ---
 exec(Path('lead.py').read_text())
+# --- laser lattice ---
+exec(Path('lattice.py').read_text())
 # --- playback ---
 exec(Path('live.py').read_text())
 # --- export ---
