@@ -192,8 +192,15 @@ exec(Path('lead.py').read_text())
 exec(Path('live.py').read_text())
 # --- export ---
 exec(Path('export.py').read_text())
+# --- show planned by Claude ---
+exec(Path('claude.py').read_text())
 # beams are hottest where they leave the lens
 change('ph*=1.+.11*exp(-max(0.,P.y)*.65);','ph*=1.+.11*exp(-max(0.,P.y)*.65);ph*=1.+.75*exp(-t*.62);')
 # Only for the test on Windows: lets the test read the state of the running show. Never set for a release.
 if os.environ.get('MAINSTAGE_TEST'):change('window.__ok = true;','window.__ok = true;window.__e=x=>eval(x);')
+# The library of the Claude API comes last, so that no replacement above looks into it.
+sdk=Path('sdk/anthropic.js').read_text()
+assert '</script' not in sdk and '<!--' not in sdk
+change('<!-- Bundled libraries and fonts','<!-- Bundled libraries and fonts\n@anthropic-ai/sdk 1.25.0, Apache License 2.0 and MIT License, see Hinweise.txt\n')
+change('<script>(()=>{var Og','<script>'+sdk+'</script>\n<script>(()=>{var Og')
 Path('app.html').write_text(s)

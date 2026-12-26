@@ -13,8 +13,19 @@ const run=x=>page.evaluate(x=>__e(x),x),say=(...x)=>console.log('ERGEBNIS',...x)
 say('Programm läuft',await page.evaluate(()=>navigator.userAgent.match(/Edg\/[\d.]+/)?.[0]),'Grafik',await run(`(()=>{const g=renderer.getContext(),x=g.getExtension('WEBGL_debug_renderer_info');return x?g.getParameter(x.UNMASKED_RENDERER_WEBGL):'?'})()`));
 // Without a graphics card one picture takes a second. Only the first one after loading (warmUp) and the measured ones are drawn.
 page.setDefaultTimeout(240000);
-await run(`(()=>{const real=composer.render.bind(composer);window.__draw=false;composer.render=dt=>{if(window.__draw||dt===0)real(dt)}})()`);
-await run(`$('autoAI').checked=${!!ai}`);
+const quiet=async()=>{await run(`(()=>{const real=composer.render.bind(composer);window.__draw=false;composer.render=dt=>{if(window.__draw||dt===0)real(dt)}})()`);await run(`$('autoAI').checked=${!!ai}`)};let keyOk=false;
+await quiet();
+{ // The key for Claude: encrypted on the disk, back after a restart of the page, gone after removing. The real API refuses this made-up one.
+ const key='sk-ant-api03-'+'Test_0-'.repeat(12),file=process.env.LOCALAPPDATA+'\\Mainstage\\Claude.key',ask=m=>page.evaluate(m=>__e(`clStore(${JSON.stringify(m)})`),m);
+ const saved=await ask('key:save:'+key),raw=fs.existsSync(file)?fs.readFileSync(file):Buffer.alloc(0),back=await ask('key:load'),foul=await ask('key:save:'+key+'"');
+ await page.reload();await page.waitForFunction(()=>window.__e&&!document.getElementById('clAuto').disabled,null,{timeout:120000}).catch(()=>{});
+ const again=await run(`clKey`),hidden=raw.length>0&&!raw.includes(key)&&!raw.includes(Buffer.from(key,'utf16le'));
+ await run(`(()=>{clOpen();$('clKeyField').value='${key}';clSave()})()`);await page.waitForFunction(()=>__e(`!$('clKeySave').disabled&&$('clNote').textContent!=='Verbindung wird geprüft …'`),null,{timeout:60000});
+ const note=await run(`$('clNote').textContent`);await run('clForget()');const empty=await ask('key:load');
+ keyOk=!!saved?.ok&&hidden&&back?.key===key&&!foul?.ok&&again===key&&/nicht angenommen/.test(note)&&!empty?.ok&&!fs.existsSync(file);
+ say('Schlüssel für Claude: gespeichert',saved?.ok,'verschlüsselt',hidden,'gelesen',back?.key===key,'falsche Zeichen abgelehnt',!foul?.ok,'nach Neustart da',again===key,'gelöscht',!fs.existsSync(file),'· Antwort von Claude auf einen erfundenen Schlüssel:',note);
+ errors.length=0;await quiet()
+}
 if(xml!=='-'){await page.setInputFiles('#rbFile',xml);await page.waitForFunction(()=>__e('!!rbLibrary'),null,{timeout:120000});say('XML',await run(`rbLibrary.tracks?.length??rbLibrary.length`),'Eintrag')}
 const from=Date.now();console.log('Song laden');await page.setInputFiles('.fi',song);
 const shot=async n=>{try{const b=await page.screenshot({type:'jpeg',quality:45,scale:'css',timeout:60000});fs.writeFileSync(n+'.jpg',b)}catch(e){say('kein Bild',n,e.message.slice(0,80))}};
@@ -28,7 +39,7 @@ const a=await run(`({beats:Array.from(A.beats),drops:A.drops.map(d=>({at:d.bridg
 const off=a.beats.map(t=>Math.abs(t/P-Math.round(t/P))*P*1000).sort((x,y)=>x-y);
 say('Raster von rekordbox',a.box?.ok??a.box?.why??'keine XML','KI',a.ai,'Abstand der Beats zum echten Takt: höchstens',off.at(-1).toFixed(1),'ms');
 say('Drops',a.drops.map(d=>d.at?.toFixed(2)+' s (Aufbau '+d.bars+' Takte)').join(', '),'erwartet',want.map(t=>t.toFixed(2)).join(', '));
-let bad=0;const near=t=>Math.min(...a.drops.map(d=>Math.abs((d.at??-99)-t)));
+let bad=0;if(!keyOk){bad++;say('SCHLÜSSEL FALSCH')}const near=t=>Math.min(...a.drops.map(d=>Math.abs((d.at??-99)-t)));
 for(const t of want)if(near(t)>.05){bad++;say('FEHLT Drop bei',t.toFixed(2))}
 if(off.at(-1)>25&&xml!=='-'){bad++;say('RASTER FALSCH')}
 /* Plays over a drop and notes for every frame the time that is heard and the light that leaves the lamps. */

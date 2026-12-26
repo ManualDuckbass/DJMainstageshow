@@ -107,7 +107,7 @@ function entryRide(a,seed,t){
  for(let n=0;n<a.drops.length;n++){
   const d=a.drops[n],at=d.bridge?.at??a.beats[4*d.bar],p=d.bridge?.p??a.period;
   if(t>=at+q.home[1]*p)continue;
-  const {id,side}=entryPick(seed,n,a.drops.map(x=>x.bridge?.up?.calm!=null||x.bridge?.up?.rest!=null)),ride=entryRides[id];
+  const {id,side}=d.ask||entryPick(seed,n,a.drops.map(x=>x.bridge?.up?.calm!=null||x.bridge?.up?.rest!=null)),ride=entryRides[id];
   let start=Math.max(at-(ride.long??(ride.cut?q.close:q.ride))*p,d.bridge?.start??at-16*p,0);
   const last=a.drops[n-1];if(last)start=Math.max(start,(last.bridge?.at??a.beats[4*last.bar])+q.home[1]*p);
   if(at-start<2*p||t<start)continue;

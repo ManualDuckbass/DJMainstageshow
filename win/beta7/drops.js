@@ -327,6 +327,9 @@ function dpListen(a,s,hero){
  }
  return {lift,news,fills,stage}
 }
+// Can this part play the riff? The instruments must be there, and a groove has no picture that belongs to a drop.
+const dpCan=(id,x,m,drop)=>!(x.needs?.includes('wob')&&m.wobble<dropConfig.half.wobble||x.needs?.includes('hats')&&m.hatShare<dropConfig.half.hats||
+ x.needs?.includes('clap')&&m.clapShare<dropConfig.clap||x.needs?.includes('off')&&m.offShare<dropConfig.offbeat||!drop&&(x.solo||['empty','stab','beams'].includes(id)));
 function dpPlan(a,plans,seed,genre,variations,feel=''){
  const used={riff:[],fig:[]},opened={riff:new Set(),fig:new Set()},taste=dropConfig.taste[genre]||{};
  const heard=new Map(),pictures=[];let pic=null,part=null;
@@ -340,8 +343,10 @@ function dpPlan(a,plans,seed,genre,variations,feel=''){
   const half=m.half?dropConfig.half:null,table=half?dpHalf:dpRiffs;
   if(!drop&&!m.half&&m.kickShare<.5){pic=null;continue} // no beat, no riff
   const into=c.i-c.s.b0,again=variations?.[c.mark]|0,turn=!!pic&&pic.s===c.s&&pic.hits!==m,first=!pic||pic.s!==c.s,age=first?0:into-pic.from;
+  // plan.ask = a show planned from outside (claude.js). It names the pictures, then they change only where it says so.
+  const ask=plan.ask,want={fig:ask?.fig,riff:ask?.riff&&table[ask.riff]&&dpCan(ask.riff,table[ask.riff],m,drop)?ask.riff:null};
   // A person changes the picture when something new is heard, otherwise at the end of a long phrase.
-  if(first||again||turn||age>=4&&ear.news[into]||age>=(dpAll[pic.riff].solo?4:(half||dropConfig).picture*(drop?1:2))){
+  if(ask?first||turn||want.fig&&want.fig!==pic.fig||want.riff&&want.riff!==pic.riff:first||again||turn||age>=4&&ear.news[into]||age>=(dpAll[pic.riff].solo?4:(half||dropConfig).picture*(drop?1:2))){
    const rng=liRandom(seed,'drop-picture',c.i,again),last=drop&&c.s.b1-c.i<=(half||dropConfig).picture&&!first,heat=plan.mood.heat;
    const own=pictures.filter(p=>p.s===c.s);
    const pick=(kind,table,weight)=>{
@@ -350,20 +355,19 @@ function dpPlan(a,plans,seed,genre,variations,feel=''){
     used[kind].push(id);if(open)opened[kind].add(id);return id
    };
    // Without news only one thing changes at a time.
-   const keep=first||again||turn||ear.news[into]||dpAll[pic.riff].solo?'':rng()<.5?'fig':'riff';
-   const riff=keep==='riff'?pic.riff:pick('riff',table,(id,x)=>{
-    if(x.needs?.includes('wob')&&m.wobble<half.wobble||x.needs?.includes('hats')&&m.hatShare<half.hats)return 0;
-    if(x.needs?.includes('clap')&&m.clapShare<dropConfig.clap||x.needs?.includes('off')&&m.offShare<dropConfig.offbeat||id===pic?.riff)return 0;
-    if(!drop)return x.solo||id==='empty'||id==='stab'||id==='beams'?0:id==='wave'||id==='invert'?1.4:1;
+   const keep=ask?(first||turn?'':want.riff&&want.riff!==pic.riff?'fig':'riff'):first||again||turn||ear.news[into]||dpAll[pic.riff].solo?'':rng()<.5?'fig':'riff';
+   const riff=want.riff?(used.riff.push(want.riff),want.riff):keep==='riff'?pic.riff:pick('riff',table,(id,x)=>{
+    if(!dpCan(id,x,m,drop)||id===pic?.riff)return 0;
+    if(!drop)return id==='wave'||id==='invert'?1.4:1;
     if(x.solo&&(!first&&own.some(p=>dpAll[p.riff].solo)))return 0;
     // After a sparse picture comes a full one, and the other way round. New sounds want a full one.
     const before=pic&&!first?dpAll[pic.riff].calm:null;
     return (first?x.open*(plan.hero&&x.calm?.35:1):last?x.end:1)*(before===null?1:before?(x.calm?.15:1.3):(x.calm?1.5:.8))*
      (!half&&m.kickShare<.5&&!x.calm?.5:1)*(x.calm?1.25-.5*heat:1)*(ear.stage[into]>1&&!first&&(x.calm||x.all)?.12:1)
    });
-   const fig=keep==='fig'?pic.fig:pick('fig',dpFigures,id=>(riff==='laser'&&['sun','tent'].includes(id)?1.4:1)*(id===pic?.fig?0:own.some(p=>p.fig===id)?.05:1));
+   const fig=want.fig?(used.fig.push(want.fig),want.fig):keep==='fig'?pic.fig:pick('fig',dpFigures,id=>(riff==='laser'&&['sun','tent'].includes(id)?1.4:1)*(id===pic?.fig?0:own.some(p=>p.fig===id)?.05:1));
    // The open and the return of a long drop share their figure, so the song keeps a face.
-   const home=!keep&&last&&own.length>1&&rng()<.55?own[0].fig:null;
+   const home=!ask&&!keep&&last&&own.length>1&&rng()<.55?own[0].fig:null;
    const move=liPick(rng,Object.entries(dropConfig.moves[genre]||dropConfig.moves.edm).map(([k,w])=>[k,w*(k==='glide'?(drop?1:2)*(dpAll[riff].calm?1.6:1):1)]));
    pic={s:c.s,from:into,riff,fig:home&&home!==pic?.fig?home:fig,flip:rng()<.5?-1:1,offset:Math.floor(rng()*4),move,
     pace:move==='hold'?16:move==='glide'?liPick(rng,[[4,.4+heat],[8,1]]):liPick(rng,[[4,1.2],[2,drop?.8+heat:.2],[8,genre==='house'?1:.4]]),
@@ -380,7 +384,9 @@ function dpPlan(a,plans,seed,genre,variations,feel=''){
      const drops=[...new Set(pictures.filter(p=>p.show).map(p=>p.s))],nth=drops.includes(c.s)?drops.indexOf(c.s):drops.length;
      pic.motion=at(mix(Object.keys(dpMoves),'motion'),nth+again);
      pic.show=at(mix(Object.keys(dpShows[m.straight?'straight':'half']),'cuts'),nth+again);
-     pic.gate=at(mix(Object.keys(dpGates),'gate'),nth+again);pic.side=nth%2;pic.accent=nth%2?'ring':'back'
+     pic.gate=at(mix(Object.keys(dpGates),'gate'),nth+again);
+     const own=ask?.drop,cuts=dpShows[m.straight?'straight':'half'];if(own){pic.motion=own.motion||pic.motion;pic.gate=own.gate||pic.gate;if(cuts[own.cut])pic.show=own.cut}
+     pic.side=nth%2;pic.accent=nth%2?'ring':'back'
     }
    }
    if(home)used.fig[used.fig.length-1]=pic.fig;

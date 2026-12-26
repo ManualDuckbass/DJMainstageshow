@@ -62,11 +62,45 @@ static void beginAudio(){
  releaseFile();held=CreateFileW(f,GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);if(held==INVALID_HANDLE_VALUE){reply(L"fallback");return;}track=f;
  launchWorker(false);
 }
+// The key for the Claude API, encrypted by Windows for this account (DPAPI). It goes only to our own page.
+static wstring keyFile(){
+ PWSTR local=nullptr;wstring f;
+ if(SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData,0,nullptr,&local)))f=wstring(local)+L"\\Mainstage\\Claude.key";
+ CoTaskMemFree(local);return f;
+}
+static bool keyText(const wstring& k){
+ return k.size()>20&&k.size()<400&&k.find_first_not_of(L"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")==wstring::npos;
+}
+static bool saveKey(const wstring& k){
+ if(!keyText(k)||keyFile().empty())return false;
+ DATA_BLOB in={(DWORD)(k.size()*sizeof(wchar_t)),(BYTE*)k.data()},out={};
+ if(!CryptProtectData(&in,L"Mainstage",nullptr,nullptr,nullptr,CRYPTPROTECT_UI_FORBIDDEN,&out))return false;
+ HANDLE f=CreateFileW(keyFile().c_str(),GENERIC_WRITE,0,nullptr,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);DWORD n=0;
+ bool ok=f!=INVALID_HANDLE_VALUE&&WriteFile(f,out.pbData,out.cbData,&n,nullptr)&&n==out.cbData;
+ if(f!=INVALID_HANDLE_VALUE)CloseHandle(f);
+ LocalFree(out.pbData);return ok;
+}
+static wstring loadKey(){
+ HANDLE f=CreateFileW(keyFile().c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr);
+ if(f==INVALID_HANDLE_VALUE)return L"";
+ BYTE buf[4096];DWORD n=0;BOOL read=ReadFile(f,buf,sizeof(buf),&n,nullptr);CloseHandle(f);
+ DATA_BLOB in={n,buf},out={};
+ if(!read||!n||!CryptUnprotectData(&in,nullptr,nullptr,nullptr,nullptr,CRYPTPROTECT_UI_FORBIDDEN,&out))return L"";
+ wstring k((wchar_t*)out.pbData,out.cbData/sizeof(wchar_t));
+ SecureZeroMemory(out.pbData,out.cbData);LocalFree(out.pbData);
+ return keyText(k)?k:L"";
+}
+static void replyKey(bool ok,const wstring& k=L""){
+ if(view)view->PostWebMessageAsJson((wstring(L"{\"v\":1,\"kind\":\"key\",\"ok\":")+(ok?L"true":L"false")+L",\"key\":\""+k+L"\"}").c_str());
+}
 static HRESULT receive(ICoreWebView2*,ICoreWebView2WebMessageReceivedEventArgs* a){
  LPWSTR src=nullptr,msg=nullptr;a->get_Source(&src);
  if(src&&!wcscmp(src,entry)&&SUCCEEDED(a->TryGetWebMessageAsString(&msg))&&msg){
   wstring s=msg;
   if(s==L"pult")raisePult();
+  else if(s==L"key:load"){wstring k=loadKey();replyKey(!k.empty(),k);}
+  else if(s.rfind(L"key:save:",0)==0)replyKey(saveKey(s.substr(9)));
+  else if(s==L"key:clear"){DeleteFileW(keyFile().c_str());replyKey(true);}
   else if(s==L"stop:"+id){stopJob();releaseFile();track.clear();id.clear();}
   else if(s.size()==38&&s.substr(0,6)==L"begin:"&&s.find_first_not_of(L"0123456789abcdef",6)==wstring::npos){
     stopJob();releaseFile();id=s.substr(6);track.clear();
